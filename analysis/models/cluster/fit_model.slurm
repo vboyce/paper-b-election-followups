@@ -4,9 +4,9 @@
 #   sbatch analysis/models/cluster/fit_model.slurm maze_pronoun_1 2024
 #   sbatch analysis/models/cluster/fit_model.slurm spr_pronoun_1 2020 high_attention
 #SBATCH --job-name=paper-b-fit
-#SBATCH --partition=mit_normal
+#SBATCH --partition=ou_bcs_normal
 #SBATCH --account=mit_general
-#SBATCH --time=12:00:00
+#SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --output=analysis/models/cluster/logs/fit_%j.out

@@ -3,34 +3,12 @@
 Open work items for Paper B. Questions only someone else can answer go in
 `OPEN-QUESTIONS.md` instead.
 
-## Cloze coding: codebook and reliability check
+## Cloze coding
 
-The cloze completions are tagged partly by rule and partly by hand
-(Claude, 2026-10-07). None of it has been checked by a person yet.
-
-- **Codebook.** Write one document describing how every cloze column is
-  assigned, with decision rules and examples:
-  - `cloze_code`, `has_*`: regex rules in `code_cloze_response()`
-    (`shared/common_schema.R`)
-  - `coref_*`, `coref_other_*`: rule for simple completions, hand
-    judgments in `shared/cloze_coreference_judgments.csv` for the rest
-  - `cloze_nonsense`: rules plus hand judgments in
-    `shared/cloze_single_word_judgments.csv` and
-    `shared/cloze_pasted_text.csv`
-
-  `DATA.md` (cloze section) has the current summary to start from.
-- **Spot check / inter-rater reliability (Veronica).** Use the review app
-  in `shared/cloze_review/` (see its README):
-  1. Blind recode: 150 unique completions, uniform random sample (fixed
-     seed), codes hidden; `report.py agreement` gives percent agreement and
-     kappa per column. A uniform sample is thin for rare codes (e.g. 2020
-     "she"); add a stratified top-up if the kappas are too uncertain.
-  2. Review: the 286 completions whose codes rest on hand judgments, codes
-     shown and prefilled; `report.py changes` lists the corrections, which
-     then go into the judgment files in `shared/`.
-
-  Rule-coded coreference (627 completions; a 65-item check by Claude found
-  1 error) is checked only through the random sample.
+- **Codebook (optional, for the methods section).** One document describing
+  how every cloze column is assigned, with decision rules and examples. The
+  pieces exist: `DATA.md` (cloze section), `shared/cloze_review/README.md`,
+  and the rules in `shared/common_schema.R`.
 - **Done (2026-10-08).** Blind coding: `cloze_code` 94.7% agreement (kappa
   .93), coreference 100%, nonsense 88.7% (kappa .61). Rule fixes from it:
   office adjectives count, office nouns after "of", misspellings, titles
@@ -61,6 +39,10 @@ check; or leave as is.
 ## Models (see analysis/models/)
 
 - Focus is mainly on Maze (the clearer measure); SPR is secondary.
+- Coding (confirmed 2026-10-08): pronoun 1 as a 3-level factor with *he* as
+  reference (pronoun 2: 5-level pair, he–he reference), pre/post as ±0.5,
+  maximal by-item random effects. Next: fit Maze on Engaging, check
+  convergence and results, then SPR and cloze.
 - SPR region (decided 2026-10-08): arithmetic mean RT (ms, linear scale) of
   the pronoun and the next three words, one row per session, ex-Gaussian like
   Maze. A session's region is dropped if any of the four words is outside the
