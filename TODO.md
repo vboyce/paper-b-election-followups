@@ -40,14 +40,19 @@ check; or leave as is.
 
 - Focus is mainly on Maze (the clearer measure); SPR is secondary.
 - Coding (confirmed 2026-10-08): pronoun 1 as a 3-level factor with *he* as
-  reference (pronoun 2: 5-level pair, he–he reference), pre/post as ±0.5,
-  maximal by-item random effects.
+  reference, pre/post as ±0.5, maximal by-item random effects.
+- Pronoun 2 (decided 2026-10-09): 2 x 2 x 2, he/she second pronoun x
+  match/mismatch x pre/post, they–they dropped; centered ±0.5 (she, mismatch
+  = +0.5). Uncorrelated item random effects (`||`) for Maze and SPR (maximal:
+  21 divergent transitions for Maze 2020).
 - All 14 main fits (7 specs x 2 studies) done locally 2026-10-09 (each takes
-  minutes; no cluster needed). maze_pronoun_2 backed off to uncorrelated item
-  random effects (`||`); RT models start from data-scale inits (`rt_inits`).
-  Converged: R-hat <= 1.01, bulk ESS >= 711, no divergences. maze_pronoun_1
-  2020 had 15 and 2 divergences refit with seeds 1 and 2 (not stuck). Results: `analysis/models/model_results.Rmd`
-  (summaries saved to `analysis/models/summary/`). Next: look at results.
+  minutes; no cluster needed). RT models start from data-scale inits
+  (`rt_inits`). R-hat <= 1.01, bulk ESS >= 435. Divergences: maze_pronoun_2
+  2020 has 13/4000 (adapt_delta 0.99 didn't help; they cluster at small
+  sigma, ~26 vs. ~58 ms; a sigma prior away from 0 might fix it, undecided);
+  maze_pronoun_1 2020 had 15 and 2 refit with seeds 1 and 2 (not stuck).
+  Results: `analysis/models/model_results.Rmd` / `.html` (Maze vs. SPR side
+  by side first; summaries saved to `analysis/models/summary/`).
 - SPR region (decided 2026-10-08): arithmetic mean RT (ms, linear scale) of
   the pronoun and the next three words, one row per session, ex-Gaussian like
   Maze. A session's region is dropped if any of the four words is outside the

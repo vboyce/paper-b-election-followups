@@ -4,6 +4,7 @@
 library(dplyr)
 library(tidyr)
 library(stringr)
+library(purrr)
 library(ggplot2)
 
 # Draws ------------------------------------------------------------------------
@@ -39,6 +40,23 @@ with_round_change <- function(draws) {
   bind_rows(draws, change)
 }
 
+# For models with centered (numeric) conditions: each effect before and after
+# the election, from coefficient draws (one column per coefficient, named as
+# in brms without "b_"). An effect's value at pre/post is its coefficient
+# -/+ 0.5 times its interaction with round_c (the Intercept's is round_c).
+effect_draws <- function(coefs) {
+  effects <- setdiff(names(coefs), ".draw") |> discard(\(name) str_detect(name, "round_c"))
+  map(effects, \(effect) {
+    round_term <- if (effect == "Intercept") "round_c" else str_c(effect, ":round_c")
+    if (!round_term %in% names(coefs)) stop("No coefficient ", round_term, " for the effect ", effect)
+    tibble(.draw = coefs$.draw, term = effect,
+           pre = coefs[[effect]] - 0.5 * coefs[[round_term]],
+           post = coefs[[effect]] + 0.5 * coefs[[round_term]])
+  }) |>
+    list_rbind() |>
+    pivot_longer(c(pre, post), names_to = "round", values_to = "value")
+}
+
 round_levels <- c("pre", "post", "post - pre")
 
 # Posterior mean and 95% quantile interval for each term x round (x category),
@@ -52,17 +70,36 @@ summarise_estimates <- function(draws) {
     mutate(term = as.character(term))
 }
 
+# A label for each condition cell (row of `conditions`, the condition columns
+# only): a single factor's level; the pronoun pair for the centered pronoun-2
+# coding (see pronoun_2_rows() in model_specs.R); "overall" with no condition.
+cell_labels <- function(conditions) {
+  if (ncol(conditions) == 0) return(rep("overall", nrow(conditions)))
+  if (ncol(conditions) == 1 && is.factor(conditions[[1]])) return(as.character(conditions[[1]]))
+  if (setequal(names(conditions), c("pronoun_2_c", "mismatch_c"))) {
+    pronoun_2 <- if_else(conditions$pronoun_2_c == 0.5, "she", "he")
+    other <- if_else(pronoun_2 == "she", "he", "she")
+    pronoun_1 <- if_else(conditions$mismatch_c == 0.5, other, pronoun_2)
+    return(str_c(pronoun_1, "–", pronoun_2))
+  }
+  stop("Don't know how to label cells of: ", str_flatten_comma(names(conditions)))
+}
+
 # From a fitted model ----------------------------------------------------------
 
-# The model's condition variable (pronoun_1, pronoun_pair), or NULL for a model
-# whose only predictor is round_c. Stops if there is more than one.
-condition_variable <- function(fit) {
+# The model's condition variables besides round_c: one factor (pronoun_1),
+# centered numeric columns (pronoun_2_c, mismatch_c), or none (cloze).
+condition_variables <- function(fit) {
   response <- all.vars(fit$formula$formula[[2]])
   groups <- unique(fit$ranef$group)
-  conditions <- setdiff(names(fit$data), c(response, groups, "round_c"))
-  if (length(conditions) > 1) stop("Expected at most one condition variable besides round_c, got: ",
-                                   str_flatten_comma(conditions))
-  if (length(conditions) == 0) NULL else conditions
+  setdiff(names(fit$data), c(response, groups, "round_c"))
+}
+
+# The condition cells in the data, sorted (factor-level order) with their labels.
+condition_cells <- function(fit) {
+  conditions <- condition_variables(fit)
+  cells <- distinct(fit$data[conditions]) |> arrange(across(everything()))
+  mutate(cells, term = cell_labels(cells))
 }
 
 # Population-level draws (item random effects left out) for every condition x
@@ -72,16 +109,13 @@ condition_variable <- function(fit) {
 # response (ms, probability, category probabilities).
 cell_draws <- function(fit, type = c("linpred", "epred")) {
   type <- match.arg(type)
-  condition <- condition_variable(fit)
-  # Sorted so conditions come out in factor-level order
-  grid <- distinct(fit$data[c(condition, "round_c")]) |> arrange(across(everything()))
-  if (!setequal(grid$round_c, c(-0.5, 0.5))) stop("Expected round_c to be -0.5 (pre) and 0.5 (post)")
+  if (!setequal(fit$data$round_c, c(-0.5, 0.5))) stop("Expected round_c to be -0.5 (pre) and 0.5 (post)")
+  grid <- cross_join(condition_cells(fit), tibble(round_c = c(-0.5, 0.5)))
 
   add_draws <- if (type == "linpred") tidybayes::add_linpred_draws else tidybayes::add_epred_draws
   draws <- add_draws(grid, fit, re_formula = NA, value = "value") |>
     ungroup() |>
-    mutate(round = if_else(round_c == -0.5, "pre", "post"),
-           term = if (is.null(condition)) "overall" else as.character(.data[[condition]]))
+    mutate(round = if_else(round_c == -0.5, "pre", "post"))
   if (".category" %in% names(draws)) draws <- name_categories(draws, fit, type)
   select(draws, .draw, any_of(".category"), round, term, value)
 }
@@ -111,17 +145,38 @@ coef_summary <- function(fit) {
 }
 
 # Estimates and 95% CrIs before and after the election, and the change
-# (post - pre), on the linear-predictor scale: for each condition, and for
-# each condition vs. the reference condition (the first factor level).
+# (post - pre), on the linear-predictor scale. With a factor condition: each
+# condition, and each condition vs. the reference (the first factor level).
+# With centered numeric conditions: each effect (coefficient) of mu.
 round_estimates <- function(fit) {
-  cells <- cell_draws(fit, "linpred")
-  condition <- condition_variable(fit)
-  draws <- if (is.null(condition)) cells else {
-    bind_rows(cells, contrast_draws(cells, reference = levels(fit$data[[condition]])[1]))
+  conditions <- condition_variables(fit)
+  draws <- if (length(conditions) == 0) {
+    cell_draws(fit, "linpred")
+  } else if (length(conditions) == 1 && is.factor(fit$data[[conditions]])) {
+    cells <- cell_draws(fit, "linpred")
+    bind_rows(cells, contrast_draws(cells, reference = levels(fit$data[[conditions]])[1]))
+  } else if (all(map_lgl(fit$data[conditions], is.numeric))) {
+    effect_draws(mu_coef_draws(fit))
+  } else {
+    stop("Don't know how to summarise conditions: ", str_flatten_comma(conditions))
   }
   draws |>
     with_round_change() |>
     summarise_estimates()
+}
+
+# Draws of the coefficients for mu (the mean), one column per coefficient,
+# named as in brms without "b_" (leaving out other distributional parameters'
+# coefficients, e.g. b_beta_*).
+mu_coef_draws <- function(fit) {
+  other_dpars <- setdiff(names(brmsterms(fit$formula)$dpars), "mu")
+  draws <- posterior::as_draws_df(fit, variable = "^b_", regex = TRUE) |>
+    as_tibble() |>
+    select(.draw, starts_with("b_"))
+  if (length(other_dpars) > 0) {
+    draws <- select(draws, -matches(str_c("^b_(", str_flatten(other_dpars, "|"), ")_")))
+  }
+  rename_with(draws, \(name) str_remove(name, "^b_"), starts_with("b_"))
 }
 
 # Plots --------------------------------------------------------------------------
@@ -129,10 +184,10 @@ round_estimates <- function(fit) {
 # Observed cell means, on the same scale as the "epred" draws: the mean of a
 # numeric (or 0/1) response, or the proportion of each category of a factor
 # response (zero for categories that never occur).
-observed_means <- function(data, response, condition) {
+observed_means <- function(data, response, conditions) {
   cells <- data |>
     mutate(round = if_else(round_c == -0.5, "pre", "post"),
-           term = if (is.null(condition)) "overall" else as.character(.data[[condition]]))
+           term = cell_labels(data[conditions]))
   if (!is.factor(data[[response]])) {
     return(summarise(cells, value = mean(.data[[response]]), .by = c(term, round)))
   }
@@ -142,33 +197,64 @@ observed_means <- function(data, response, condition) {
     select(term, round, .category, value)
 }
 
+# Predicted and observed values for plotting: see plot_predictions().
+prediction_data <- function(fit) {
+  response <- all.vars(fit$formula$formula[[2]])
+  x_levels <- condition_cells(fit)$term
+  as_plot_data <- \(df) mutate(df, round = factor(round, levels = c("pre", "post")),
+                               term = factor(term, levels = x_levels))
+  predicted <- as_plot_data(cell_draws(fit, "epred"))
+  observed <- as_plot_data(observed_means(fit$data, response, condition_variables(fit)))
+  if (".category" %in% names(predicted)) {
+    predicted <- mutate(predicted, .category = factor(.category, levels = fit$formula$family$cats))
+    observed <- mutate(observed, .category = factor(.category, levels = fit$formula$family$cats))
+  }
+  list(predicted = predicted, observed = observed)
+}
+
+y_axis_label <- function(fit) {
+  switch(family(fit)$family,
+         exgaussian = "Mean RT (ms)",
+         bernoulli = "Probability",
+         categorical = "Probability",
+         stop("No y-axis label for family ", family(fit)$family))
+}
+
+# Points and bars for the predictions, crosses for the observed means.
+prediction_layers <- function(predicted, observed) {
+  x_var <- if (".category" %in% names(predicted)) ".category" else "term"
+  dodge <- position_dodge(width = 0.5)
+  list(
+    ggdist::stat_pointinterval(aes(x = .data[[x_var]], y = value, color = round), data = predicted,
+                               point_interval = ggdist::mean_qi, .width = 0.95, position = dodge),
+    geom_point(aes(x = .data[[x_var]], y = value, color = round), data = observed,
+               shape = 4, size = 3, position = dodge),
+    labs(x = NULL, color = "Election",
+         caption = "Points and bars: posterior mean and 95% CrI. Crosses: observed means.")
+  )
+}
+
 # Model predictions for each condition before and after the election
 # (population level, items left out): posterior mean and 95% CrI, with the
 # observed cell means as crosses. Categorical models plot each category.
 plot_predictions <- function(fit, title = NULL) {
-  condition <- condition_variable(fit)
-  response <- all.vars(fit$formula$formula[[2]])
-  y_label <- switch(family(fit)$family,
-                    exgaussian = "Mean RT (ms)",
-                    bernoulli = "Probability",
-                    categorical = "Probability",
-                    stop("No y-axis label for family ", family(fit)$family))
-  x_levels <- if (is.null(condition)) "overall" else levels(fit$data[[condition]])
+  plot_data <- prediction_data(fit)
+  ggplot() +
+    prediction_layers(plot_data$predicted, plot_data$observed) +
+    labs(y = y_axis_label(fit), title = title)
+}
 
-  as_plot_data <- \(df) mutate(df, round = factor(round, levels = c("pre", "post")),
-                               term = factor(term, levels = x_levels))
-  predicted <- as_plot_data(cell_draws(fit, "epred"))
-  observed <- as_plot_data(observed_means(fit$data, response, condition))
-  x_var <- if (".category" %in% names(predicted)) ".category" else "term"
-  if (x_var == ".category") {
-    predicted <- mutate(predicted, .category = factor(.category, levels = fit$formula$family$cats))
-    observed <- mutate(observed, .category = factor(.category, levels = fit$formula$family$cats))
-  }
-
-  dodge <- position_dodge(width = 0.5)
-  ggplot(predicted, aes(x = .data[[x_var]], y = value, color = round)) +
-    ggdist::stat_pointinterval(point_interval = ggdist::mean_qi, .width = 0.95, position = dodge) +
-    geom_point(data = observed, shape = 4, size = 3, position = dodge) +
-    labs(x = NULL, y = y_label, color = "Election", title = title,
-         caption = "Points and bars: posterior mean and 95% CrI. Crosses: observed means.")
+# The same, for several fits side by side (e.g. Maze and SPR), one panel per
+# fit, each with its own y axis. `fits` is a named list; names label the panels.
+plot_comparison <- function(fits, title = NULL) {
+  if (is.null(names(fits)) || any(names(fits) == "")) stop("fits must be a named list")
+  y_labels <- unique(map_chr(fits, y_axis_label))
+  if (length(y_labels) > 1) stop("Fits to compare must be on the same scale, got: ", str_flatten_comma(y_labels))
+  plot_data <- map(fits, prediction_data)
+  stack <- \(part) map(plot_data, part) |> list_rbind(names_to = "model") |>
+    mutate(model = factor(model, levels = names(fits)))
+  ggplot() +
+    prediction_layers(stack("predicted"), stack("observed")) +
+    facet_wrap(~model, scales = "free_y") +
+    labs(y = y_labels, title = title)
 }

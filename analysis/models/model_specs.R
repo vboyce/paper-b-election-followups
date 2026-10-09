@@ -31,6 +31,7 @@
 #   pronoun_2           factor: "he" (reference), "she", "they"
 #   pronoun_pair        factor: "he–he", "she–she", "they–they", "he–she", "she–he"
 #   pair_match          factor: "match", "mismatch" (pronoun 2 = pronoun 1 or not)
+#   pronoun_2_c, mismatch_c   added by pronoun_2_rows() for the pronoun-2 models
 #   rt, log_rt          Maze: first-choice time at the pronoun, ms, as recorded.
 #                       SPR: arithmetic mean RT over the four region words, ms
 #   rt_in_window        Maze: rt within the analysis RT window (180-5000 ms by default).
@@ -182,6 +183,19 @@ categorical_priors <- function(categories) {
 maze_rows <- function(df) filter(df, rt_in_window, maze_correct)
 spr_rows <- function(df) filter(df, rt_in_window)
 
+# Pronoun 2 as a 2 x 2 (decided 2026-10-09): he/she second pronoun x
+# match/mismatch, with they-they dropped ("they" only occurs in matching
+# pairs). Both centered like round_c: pronoun_2_c she = +0.5, he = -0.5;
+# mismatch_c mismatch = +0.5, match = -0.5.
+pronoun_2_rows <- function(df) {
+  out <- df |>
+    filter(pronoun_2 != "they") |>
+    mutate(pronoun_2_c = case_when(pronoun_2 == "she" ~ 0.5, pronoun_2 == "he" ~ -0.5),
+           mismatch_c = case_when(pair_match == "mismatch" ~ 0.5, pair_match == "match" ~ -0.5))
+  if (anyNA(out$pronoun_2_c) || anyNA(out$mismatch_c)) stop("Unexpected pronoun_2 or pair_match values")
+  out
+}
+
 # Specs ------------------------------------------------------------------------
 # Maximal random effects by item. Back off if a model doesn't fit well.
 
@@ -194,18 +208,20 @@ model_specs <- list(
     prior = maze_priors,
     init = rt_inits("pronoun_1")
   ),
-  # pronoun_pair rather than pronoun_2 * pair_match: "they" only occurs in
-  # matching pairs, so they x mismatch would be an empty cell.
-  # Random effects uncorrelated (backed off 2026-10-09): the maximal model
-  # (10 slopes + correlations, 10-12 items) had 30 (2020) and 7 (2024)
-  # divergent transitions, R-hat up to 1.018 and tail ESS down to 79.
+  # 2 x 2 x 2 without they-they (see pronoun_2_rows). Uncorrelated item
+  # random effects (backed off 2026-10-09): the maximal model had 21
+  # divergent transitions for Maze 2020 (the other three fits were clean);
+  # Maze and SPR, both studies, keep the same structure so they can be
+  # compared. (The earlier 5-level pronoun_pair model also needed this for
+  # Maze: up to 30 divergent transitions, tail ESS 79.)
   maze_pronoun_2 = list(
     data = "maze_pronoun_2",
-    rows = maze_rows,
-    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c || item), beta ~ pronoun_pair * round_c),
+    rows = \(df) pronoun_2_rows(maze_rows(df)),
+    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + (pronoun_2_c * mismatch_c * round_c || item),
+                 beta ~ pronoun_2_c * mismatch_c * round_c),
     family = exgaussian(),
     prior = without_correlations(maze_priors),
-    init = rt_inits("pronoun_pair")
+    init = rt_inits("pronoun_2_c * mismatch_c")
   ),
   spr_pronoun_1 = list(
     data = "spr_pronoun_1",
@@ -217,11 +233,12 @@ model_specs <- list(
   ),
   spr_pronoun_2 = list(
     data = "spr_pronoun_2",
-    rows = spr_rows,
-    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c | item), beta ~ pronoun_pair * round_c),
+    rows = \(df) pronoun_2_rows(spr_rows(df)),
+    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + (pronoun_2_c * mismatch_c * round_c || item),
+                 beta ~ pronoun_2_c * mismatch_c * round_c),
     family = exgaussian(),
-    prior = spr_priors,
-    init = rt_inits("pronoun_pair")
+    prior = without_correlations(spr_priors),
+    init = rt_inits("pronoun_2_c * mismatch_c")
   ),
   # Among completions whose first target pronoun is she or he.
   cloze_she_vs_he = list(

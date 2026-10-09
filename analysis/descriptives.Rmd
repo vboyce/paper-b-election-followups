@@ -985,6 +985,29 @@ first_pronouns |>
        title = "Cloze: first target pronoun by expected P(female candidate wins)")
 ```
 
+The same completions as counts in three bins of the participant's own
+expectation. With few completions (2020 post: most sit at P = 1), the fitted
+curves above are driven by a handful of sessions; the counts show who chose
+each pronoun.
+
+```{r p-female-cloze-counts, fig.height = 5, fig.width = 9}
+p_female_bins <- c("0-0.5", "0.5-0.9", "0.9-1")
+first_pronoun_counts <- first_pronouns |>
+  filter(present == 1) |>
+  with_p_female() |>
+  mutate(p_female_bin = case_when(p_female < .5 ~ "0-0.5", p_female < .9 ~ "0.5-0.9", .default = "0.9-1") |>
+           factor(levels = p_female_bins))
+stopifnot(!anyNA(first_pronoun_counts$p_female_bin))
+ggplot(first_pronoun_counts, aes(x = p_female_bin, fill = code)) +
+  geom_bar() +
+  geom_text(aes(label = after_stat(count)), stat = "count", position = position_stack(vjust = .5), size = 3) +
+  facet_grid(study ~ round, scales = "free_y") +
+  scale_fill_manual(values = c(pronoun_colors, hedged = "grey40"), breaks = pronoun_codes) +
+  labs(x = "P(female candidate wins), participant's own estimate", y = "Completions with a target pronoun",
+       fill = "First target pronoun",
+       title = "Cloze: first target pronoun by binned expected P(female candidate wins)")
+```
+
 ```{r p-female-maze, fig.height = 5, fig.width = 9}
 ggplot(with_p_female(filter(region_1, task == "maze")),
        aes(x = p_female, y = rt, color = pro1_type, fill = pro1_type)) +

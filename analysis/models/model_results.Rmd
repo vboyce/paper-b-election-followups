@@ -6,16 +6,21 @@ output:
     df_print: paged
 ---
 
-Every fitted model in `analysis/models/fits/` (fit with `fit_model.R`): the
-brms summary, the coefficients, estimates before and after the election with
-the change (post - pre), and a plot of the model's predictions.
+Every fitted model in `analysis/models/fits/` (fit with `fit_model.R`): a plot
+of the model's predictions, estimates before and after the election with the
+change (post - pre), the coefficients, and the brms summary (click to expand).
+The first section puts Maze and SPR side by side.
 
 Estimates are on the linear-predictor scale: ms for the RT models (the
 ex-Gaussian mean), log-odds for the cloze models (for `cloze_multinomial`,
-log-odds of each category vs. *he*). "post - pre" for a contrast is the
-`round_c` interaction; for the reference condition, the `round_c` effect.
-All are population-level (item random effects left out); intervals are 95%
-quantile intervals.
+log-odds of each category vs. *he*). For pronoun 1 (a factor, *he* = reference),
+estimates are per condition and per condition vs. *he*; "post - pre" for a
+contrast is its `round_c` interaction. For pronoun 2 (*they–they* dropped;
+`pronoun_2_c`: *she* = +0.5, *he* = -0.5; `mismatch_c`: mismatch = +0.5,
+match = -0.5), estimates are per effect, averaged over the other factor;
+"post - pre" is the effect's interaction with `round_c`. All are
+population-level (item random effects left out); intervals are 95% quantile
+intervals.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
@@ -31,14 +36,12 @@ mod_loc <- here("analysis", "models", "fits")
 summary_loc <- here("analysis", "models", "summary")
 fit_files <- list.files(mod_loc, pattern = "\\.rds$")
 if (length(fit_files) == 0) stop("No fitted models in ", mod_loc)
+read_fit <- function(label) read_rds(here(mod_loc, str_c(label, "_main.rds")))
 ```
 
-# Save model summaries
-
-One file per model in `analysis/models/summary/<model>/`: `coefs.rds`
-(Term, Estimate, lower, upper), `round_estimates.rds` and `formula.rds`.
-
 ```{r save-summaries}
+# One folder per model in analysis/models/summary/<model>/: coefs.rds (Term,
+# Estimate, lower, upper), round_estimates.rds and formula.rds.
 do_model <- function(file) {
   fit <- read_rds(here(mod_loc, file))
   out_dir <- here(summary_loc, str_remove(file, "\\.rds$"))
@@ -51,24 +54,50 @@ do_model <- function(file) {
 walk(fit_files, do_model)
 ```
 
+# Maze vs. SPR
+
+The same model for each task, side by side (each panel has its own y axis:
+SPR region RTs are about half of Maze RTs). The tables put the two tasks'
+estimates next to each other: posterior mean [95% CrI], ms.
+
+```{r compare-tasks, results = "asis", fig.width = 10, fig.height = 4}
+format_estimate <- function(estimates) {
+  transmute(estimates, across(any_of(".category")), term, round,
+            value = sprintf("%.0f [%.0f, %.0f]", Estimate, lower, upper))
+}
+
+compare_tasks <- function(spec, study) {
+  labels <- c(Maze = str_c("maze_", spec, "_", study), SPR = str_c("spr_", spec, "_", study))
+  cat("\n\n## ", spec, " ", study, "\n\n", sep = "")
+  fits <- map(labels, read_fit)
+  print(plot_comparison(fits, title = str_c(spec, ", ", study)))
+  estimates <- map(fits, \(fit) format_estimate(round_estimates(fit))) |>
+    list_rbind(names_to = "task") |>
+    pivot_wider(names_from = task, values_from = value)
+  cat("\n\n")
+  print(kable(estimates))
+}
+
+for (spec in c("pronoun_1", "pronoun_2")) for (study in c("2020", "2024")) compare_tasks(spec, study)
+```
+
 ```{r show-models, results = "asis"}
 show_model <- function(file) {
   fit <- read_rds(here(mod_loc, file))
   label <- str_remove(file, "_main\\.rds$")
   cat("\n\n# ", label, "\n\n", sep = "")
 
-  cat("```\n")
-  print(summary(fit))
-  cat("```\n\n")
-
-  cat("**Coefficients**\n")
-  print(kable(coef_summary(fit), digits = 2))
+  print(plot_predictions(fit, title = label))
 
   cat("\n\n**Before and after the election**\n")
   print(kable(round_estimates(fit), digits = 2))
 
-  cat("\n\n")
-  print(plot_predictions(fit, title = label))
+  cat("\n\n**Coefficients**\n")
+  print(kable(coef_summary(fit), digits = 2))
+
+  cat("\n\n<details><summary>brms summary</summary>\n\n```\n")
+  print(summary(fit))
+  cat("```\n\n</details>\n\n")
 }
 
 walk(fit_files, show_model)
