@@ -52,6 +52,19 @@ test_that("round_estimates gives centered effects before and after the election,
                b[["mismatch_c"]] - 0.5 * b[["mismatch_c:round_c"]], tolerance = 1e-8)
 })
 
+test_that("round_estimates holds the speed covariate at 0 in the shifted-lognormal SPR model", {
+  fit <- load_fit("spr_pronoun_1_2020")
+  b <- fixef(fit)[, "Estimate"]
+
+  estimates <- round_estimates(fit)
+  she <- filter(estimates, term == "she vs. he")
+  he <- filter(estimates, term == "he")
+
+  expect_equal(unique(estimates$term), c("he", "she", "they", "she vs. he", "they vs. he"))
+  expect_equal(she$Estimate[she$round == "post - pre"], b[["pronoun_1she:round_c"]], tolerance = 1e-8)
+  expect_equal(he$Estimate[he$round == "pre"], b[["Intercept"]] - 0.5 * b[["round_c"]], tolerance = 1e-8)
+})
+
 test_that("round_estimates names categorical outcomes and matches their coefficients", {
   fit <- load_fit("cloze_multinomial_2024")
   b <- fixef(fit)[, "Estimate"]
@@ -204,4 +217,12 @@ test_that("plot_comparison puts each fit in its own panel, one interval per cond
 
   expect_equal(nrow(built$data[[1]]), 2 * 3 * 2)
   expect_equal(as.character(built$layout$layout$model), c("Maze", "SPR"))
+})
+
+test_that("effect_draws leaves out covariates, which have no round_c interaction", {
+  with_speed <- mutate(coef_draws, speed_c = c(1.3, 1.4))
+
+  effects <- effect_draws(with_speed, covariates = "speed_c")
+
+  expect_setequal(unique(effects$term), c("Intercept", "x_c"))
 })

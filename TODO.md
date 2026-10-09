@@ -64,7 +64,15 @@ check; or leave as is.
     pronoun + 4 summed; 2024: geometric mean of pronoun + 3)
   - residualized RTs (2016, 2024) vs. raw
   - keep the region when only some words are out of window (mean of the rest)
-- RT models use `exgaussian()` (decided 2026-10-07: RTs are strongly
+- SPR models (decided 2026-10-09): shifted lognormal with reading speed as
+  a predictor (`speed_c`: mean log RT on the passage before pronoun 1,
+  centered per fit). Speed explains ~70% of the variance in log region RT;
+  95% CrIs on the pronoun contrasts are 30-55% narrower than with the
+  ex-Gaussian on raw ms. Open: the SPR prediction plots show the average
+  reader (speed 0) but the crosses are raw cell means, so they sit above the
+  points; either average predictions over sessions' speeds or relabel. Open:
+  whether speed should be a predictor for Maze too (not checked).
+- Maze models use `exgaussian()` (decided 2026-10-07: RTs are strongly
   right-skewed; ex-Gaussian fit Maze best, shifted lognormal fit SPR slightly
   better). The tail (`beta`) varies by condition x round (decided
   2026-10-09; with a shared `beta`, Maze model means sat well off some

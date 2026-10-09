@@ -44,8 +44,8 @@ with_round_change <- function(draws) {
 # the election, from coefficient draws (one column per coefficient, named as
 # in brms without "b_"). An effect's value at pre/post is its coefficient
 # -/+ 0.5 times its interaction with round_c (the Intercept's is round_c).
-effect_draws <- function(coefs) {
-  effects <- setdiff(names(coefs), ".draw") |> discard(\(name) str_detect(name, "round_c"))
+effect_draws <- function(coefs, covariates = character(0)) {
+  effects <- setdiff(names(coefs), c(".draw", covariates)) |> discard(\(name) str_detect(name, "round_c"))
   map(effects, \(effect) {
     round_term <- if (effect == "Intercept") "round_c" else str_c(effect, ":round_c")
     if (!round_term %in% names(coefs)) stop("No coefficient ", round_term, " for the effect ", effect)
@@ -87,12 +87,17 @@ cell_labels <- function(conditions) {
 
 # From a fitted model ----------------------------------------------------------
 
-# The model's condition variables besides round_c: one factor (pronoun_1),
-# centered numeric columns (pronoun_2_c, mismatch_c), or none (cloze).
+# Centered covariates (speed_c: reading speed in the SPR models). Not
+# conditions: predictions hold them at 0 (an average reader) and the
+# before/after estimates leave them out.
+covariates <- c("speed_c")
+
+# The model's condition variables besides round_c and covariates: one factor
+# (pronoun_1), centered numeric columns (pronoun_2_c, mismatch_c), or none (cloze).
 condition_variables <- function(fit) {
   response <- all.vars(fit$formula$formula[[2]])
   groups <- unique(fit$ranef$group)
-  setdiff(names(fit$data), c(response, groups, "round_c"))
+  setdiff(names(fit$data), c(response, groups, "round_c", covariates))
 }
 
 # The condition cells in the data, sorted (factor-level order) with their labels.
@@ -111,6 +116,7 @@ cell_draws <- function(fit, type = c("linpred", "epred")) {
   type <- match.arg(type)
   if (!setequal(fit$data$round_c, c(-0.5, 0.5))) stop("Expected round_c to be -0.5 (pre) and 0.5 (post)")
   grid <- cross_join(condition_cells(fit), tibble(round_c = c(-0.5, 0.5)))
+  for (covariate in intersect(covariates, names(fit$data))) grid[[covariate]] <- 0
 
   add_draws <- if (type == "linpred") tidybayes::add_linpred_draws else tidybayes::add_epred_draws
   draws <- add_draws(grid, fit, re_formula = NA, value = "value") |>
@@ -156,7 +162,7 @@ round_estimates <- function(fit) {
     cells <- cell_draws(fit, "linpred")
     bind_rows(cells, contrast_draws(cells, reference = levels(fit$data[[conditions]])[1]))
   } else if (all(map_lgl(fit$data[conditions], is.numeric))) {
-    effect_draws(mu_coef_draws(fit))
+    effect_draws(mu_coef_draws(fit), covariates = covariates)
   } else {
     stop("Don't know how to summarise conditions: ", str_flatten_comma(conditions))
   }
@@ -215,6 +221,7 @@ prediction_data <- function(fit) {
 y_axis_label <- function(fit) {
   switch(family(fit)$family,
          exgaussian = "Mean RT (ms)",
+         shifted_lognormal = "Mean RT (ms)",
          bernoulli = "Probability",
          categorical = "Probability",
          stop("No y-axis label for family ", family(fit)$family))

@@ -11,8 +11,10 @@ of the model's predictions, estimates before and after the election with the
 change (post - pre), the coefficients, and the brms summary (click to expand).
 The first section puts Maze and SPR side by side.
 
-Estimates are on the linear-predictor scale: ms for the RT models (the
-ex-Gaussian mean), log-odds for the cloze models (for `cloze_multinomial`,
+Estimates are on the linear-predictor scale: ms for Maze (the ex-Gaussian
+mean); log scale for SPR (shifted lognormal, log(RT - shift), so 0.1 is
+about 10% slower; reading speed is a predictor, and estimates are for an
+average reader); log-odds for the cloze models (for `cloze_multinomial`,
 log-odds of each category vs. *he*). For pronoun 1 (a factor, *he* = reference),
 estimates are per condition and per condition vs. *he*; "post - pre" for a
 contrast is its `round_c` interaction. For pronoun 2 (*they–they* dropped;
@@ -56,14 +58,19 @@ walk(fit_files, do_model)
 
 # Maze vs. SPR
 
-The same model for each task, side by side (each panel has its own y axis:
-SPR region RTs are about half of Maze RTs). The tables put the two tasks'
-estimates next to each other: posterior mean [95% CrI], ms.
+The same design for each task, side by side (each panel has its own y axis:
+SPR region RTs are about half of Maze RTs). Plots are in ms for both (SPR at
+average reading speed). The tables put the two tasks' estimates next to each
+other: posterior mean [95% CrI], in ms for Maze and on the log scale for SPR.
 
 ```{r compare-tasks, results = "asis", fig.width = 10, fig.height = 4}
-format_estimate <- function(estimates) {
-  transmute(estimates, across(any_of(".category")), term, round,
-            value = sprintf("%.0f [%.0f, %.0f]", Estimate, lower, upper))
+# Whole ms for ex-Gaussian (Maze) estimates; log-scale (SPR) ones need decimals.
+format_estimate <- function(fit) {
+  digits <- if (family(fit)$family == "exgaussian") 0 else 3
+  number <- \(x) formatC(x, format = "f", digits = digits)
+  round_estimates(fit) |>
+    transmute(across(any_of(".category")), term, round,
+              value = str_c(number(Estimate), " [", number(lower), ", ", number(upper), "]"))
 }
 
 compare_tasks <- function(spec, study) {
@@ -71,7 +78,7 @@ compare_tasks <- function(spec, study) {
   cat("\n\n## ", spec, " ", study, "\n\n", sep = "")
   fits <- map(labels, read_fit)
   print(plot_comparison(fits, title = str_c(spec, ", ", study)))
-  estimates <- map(fits, \(fit) format_estimate(round_estimates(fit))) |>
+  estimates <- map(fits, format_estimate) |>
     list_rbind(names_to = "task") |>
     pivot_wider(names_from = task, values_from = value)
   cat("\n\n")

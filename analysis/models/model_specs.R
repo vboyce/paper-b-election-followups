@@ -32,6 +32,9 @@
 #   pronoun_pair        factor: "he–he", "she–she", "they–they", "he–she", "she–he"
 #   pair_match          factor: "match", "mismatch" (pronoun 2 = pronoun 1 or not)
 #   pronoun_2_c, mismatch_c   added by pronoun_2_rows() for the pronoun-2 models
+#   reading_speed       mean log RT (in-window words) on the critical passage before
+#                       pronoun 1; reading_speed_words: how many words. speed_c (SPR
+#                       models): reading_speed centered within the fitted data
 #   rt, log_rt          Maze: first-choice time at the pronoun, ms, as recorded.
 #                       SPR: arithmetic mean RT over the four region words, ms
 #   rt_in_window        Maze: rt within the analysis RT window (180-5000 ms by default).
@@ -125,10 +128,24 @@ rt_priors <- function(intercept_mean, prior_sd, tail_mean, sigma_sd) {
 # tail 699-782), still within about 1 prior SD; kept the all-word priors on
 # purpose and let the data move the estimates.
 maze_priors <- rt_priors(intercept_mean = 1000, prior_sd = 500, tail_mean = 500, sigma_sd = 200)
-# Checked 2026-10-08 against the pooled SPR region (mean of pronoun + 3, in
-# window): ex-Gaussian maximum-likelihood fits per study x pronoun give mean
-# 499-564, Gaussian SD 47-68, tail mean 234-257, inside the SPR priors.
-spr_priors <- rt_priors(intercept_mean = 600, prior_sd = 400, tail_mean = 300, sigma_sd = 100)
+# SPR: shifted lognormal with reading speed as a predictor (decided
+# 2026-10-09; replaces ex-Gaussian on raw ms). Each session reads one
+# critical trial, so between-reader speed is most of the noise: log speed on
+# the passage before pronoun 1 explains ~70% of the variance in log region
+# RT, the conditions ~3%. Speed is multiplicative, so the outcome is on the
+# log scale: mu = log(RT - ndt), effects are log-scale (0.1 = about 10%
+# slower), ndt = the shift (ms). Values from the region RTs (in window,
+# 2026-10-09): RT 202-1066 ms (min to 95th pct), median 452-493;
+# log(RT - 150) intercept 5.74, residual SD 0.34, slope on log speed 1.35.
+spr_priors <- c(
+  set_prior("normal(5.8, 0.5)", class = "Intercept"),
+  set_prior("normal(0, 0.5)", class = "b"),
+  set_prior("normal(1, 0.5)", class = "b", coef = "speed_c"),
+  set_prior("normal(0, 0.5)", class = "sd"),
+  set_prior("lkj(1)", class = "cor"),
+  set_prior("normal(0, 0.5)", class = "sigma"),
+  set_prior("normal(150, 75)", class = "ndt")
+)
 
 # Starting values for ex-Gaussian RT models, on the scale of the data (ms).
 # With Stan's default random inits (-2 to 2) a chain can start far from the
@@ -146,6 +163,18 @@ rt_inits <- function(condition) {
     n_beta_effects <- ncol(model.matrix(reformulate(str_c(condition, " * round_c")), df)) - 1
     list(Intercept = mean(df$rt), sigma = rt_sd / 4,
          Intercept_beta = log(rt_sd / 2), b_beta = rep(0, n_beta_effects))
+  }
+}
+
+# Starting values for the shifted-lognormal SPR models, for the same reason
+# as rt_inits: ndt at half the fastest RT, the intercept and sigma from
+# log(RT - ndt), and every effect (fixed_effects, without round_c's
+# interactions spelled out, e.g. "pronoun_1 * round_c + speed_c") at 0.
+lognormal_inits <- function(fixed_effects) {
+  function(df) {
+    ndt <- min(df$rt) / 2
+    n_effects <- ncol(model.matrix(reformulate(fixed_effects), df)) - 1
+    list(ndt = ndt, Intercept = mean(log(df$rt - ndt)), sigma = sd(log(df$rt - ndt)), b = rep(0, n_effects))
   }
 }
 
@@ -181,7 +210,15 @@ categorical_priors <- function(categories) {
 # Row filters (applied before fitting) ----------------------------------------
 
 maze_rows <- function(df) filter(df, rt_in_window, maze_correct)
-spr_rows <- function(df) filter(df, rt_in_window)
+# SPR rows also get speed_c: reading_speed centered within the fitted data
+# (one study), so the intercept and condition effects are for an average reader.
+spr_rows <- function(df) {
+  out <- df |>
+    filter(rt_in_window) |>
+    mutate(speed_c = reading_speed - mean(reading_speed))
+  if (anyNA(out$speed_c)) stop("Missing reading_speed for some SPR sessions")
+  out
+}
 
 # Pronoun 2 as a 2 x 2 (decided 2026-10-09): he/she second pronoun x
 # match/mismatch, with they-they dropped ("they" only occurs in matching
@@ -226,19 +263,18 @@ model_specs <- list(
   spr_pronoun_1 = list(
     data = "spr_pronoun_1",
     rows = spr_rows,
-    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item), beta ~ pronoun_1 * round_c),
-    family = exgaussian(),
+    formula = bf(rt ~ pronoun_1 * round_c + speed_c + (pronoun_1 * round_c | item)),
+    family = shifted_lognormal(),
     prior = spr_priors,
-    init = rt_inits("pronoun_1")
+    init = lognormal_inits("pronoun_1 * round_c + speed_c")
   ),
   spr_pronoun_2 = list(
     data = "spr_pronoun_2",
-    rows = \(df) pronoun_2_rows(spr_rows(df)),
-    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + (pronoun_2_c * mismatch_c * round_c || item),
-                 beta ~ pronoun_2_c * mismatch_c * round_c),
-    family = exgaussian(),
+    rows = \(df) spr_rows(pronoun_2_rows(df)),
+    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + speed_c + (pronoun_2_c * mismatch_c * round_c || item)),
+    family = shifted_lognormal(),
     prior = without_correlations(spr_priors),
-    init = rt_inits("pronoun_2_c * mismatch_c")
+    init = lognormal_inits("pronoun_2_c * mismatch_c * round_c + speed_c")
   ),
   # Among completions whose first target pronoun is she or he.
   cloze_she_vs_he = list(
