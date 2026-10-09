@@ -100,37 +100,52 @@ studies_to_fit <- c("2020", "2024")
 # SD 98, tail mean 484 (per-session tails 231-589, 10th-90th pct); SPR: mean
 # 543, Gaussian SD 55, tail mean 280 (per-session 48-252). RT SD: Maze 521,
 # SPR 377. The intercept, effects and random-effect SDs share one prior SD
-# per task. brms's default prior on beta, gamma(1, 0.1), has mean 10 ms, far
-# too small for RTs in ms, so beta always gets an explicit prior here.
-rt_priors <- function(intercept_mean, prior_sd, tail_mean, tail_sd, sigma_sd) {
+# per task.
+# The tail (beta) varies by condition x round (decided 2026-10-09: with one
+# shared beta, the Maze model means sat far from some observed cell means,
+# e.g. 2024 he-she post: observed ~2300 ms, model ~1730 ms). beta has a log
+# link, so its intercept and effects are on the log scale: intercept
+# normal(log(tail_mean), 0.5) (about the old normal(500, 250) for Maze), and
+# effects normal(0, 1), only mildly regularizing (a condition can scale the
+# tail by up to about 7x). brms's default intercept prior, normal(1.7, 1.3),
+# puts the tail near 5 ms, so beta always gets explicit priors here.
+rt_priors <- function(intercept_mean, prior_sd, tail_mean, sigma_sd) {
   c(
     set_prior(sprintf("normal(%d, %d)", intercept_mean, prior_sd), class = "Intercept"),
     set_prior(sprintf("normal(0, %d)", prior_sd), class = "b"),
     set_prior(sprintf("normal(0, %d)", prior_sd), class = "sd"),
     set_prior("lkj(1)", class = "cor"),
-    set_prior(sprintf("normal(%d, %d)", tail_mean, tail_sd), class = "beta"),
+    set_prior(sprintf("normal(%.2f, 0.5)", log(tail_mean)), class = "Intercept", dpar = "beta"),
+    set_prior("normal(0, 1)", class = "b", dpar = "beta"),
     set_prior(sprintf("normal(0, %d)", sigma_sd), class = "sigma")
   )
 }
 # At the pronoun itself Maze RTs run higher (2026-10-08 fits: mean 1298-1404,
 # tail 699-782), still within about 1 prior SD; kept the all-word priors on
 # purpose and let the data move the estimates.
-maze_priors <- rt_priors(intercept_mean = 1000, prior_sd = 500, tail_mean = 500, tail_sd = 250, sigma_sd = 200)
+maze_priors <- rt_priors(intercept_mean = 1000, prior_sd = 500, tail_mean = 500, sigma_sd = 200)
 # Checked 2026-10-08 against the pooled SPR region (mean of pronoun + 3, in
 # window): ex-Gaussian maximum-likelihood fits per study x pronoun give mean
 # 499-564, Gaussian SD 47-68, tail mean 234-257, inside the SPR priors.
-spr_priors <- rt_priors(intercept_mean = 600, prior_sd = 400, tail_mean = 300, tail_sd = 150, sigma_sd = 100)
+spr_priors <- rt_priors(intercept_mean = 600, prior_sd = 400, tail_mean = 300, sigma_sd = 100)
 
 # Starting values for ex-Gaussian RT models, on the scale of the data (ms).
-# With Stan's default random inits (-2 to 2) one chain can start with the
-# intercept near 0 ms, collapse its step size and never reach the posterior
-# (2026-10-09 local fits of maze_pronoun_1/2 2024: one chain per fit stuck
-# at intercept ~1 ms, R-hat 1.6). Only Intercept, sigma and beta are set;
-# every other parameter keeps the default random init, so chains still
-# start at different points.
-rt_inits <- function(df) {
-  rt_sd <- sd(df$rt)
-  list(Intercept = mean(df$rt), sigma = rt_sd / 4, beta = rt_sd / 2)
+# With Stan's default random inits (-2 to 2) a chain can start far from the
+# posterior and never reach it, its step size collapsed (2026-10-09 local
+# fits: Maze 2024 chains stuck at intercept ~1 ms; with beta varying by
+# condition, Maze and SPR pronoun_1 2020 chains stuck with beta effects of
+# +-1.3 to 1.8 on the log scale; R-hat 1.6). So the intercepts of mu and beta
+# (log scale) and sigma start at data-scale values, and the beta effects at 0
+# (the same tail in every condition). Every other parameter keeps the default
+# random init, so chains still start at different points.
+# `condition` is the model's condition variable (beta ~ condition * round_c).
+rt_inits <- function(condition) {
+  function(df) {
+    rt_sd <- sd(df$rt)
+    n_beta_effects <- ncol(model.matrix(reformulate(str_c(condition, " * round_c")), df)) - 1
+    list(Intercept = mean(df$rt), sigma = rt_sd / 4,
+         Intercept_beta = log(rt_sd / 2), b_beta = rep(0, n_beta_effects))
+  }
 }
 
 # For a model with uncorrelated random effects (`||`): there are no
@@ -174,10 +189,10 @@ model_specs <- list(
   maze_pronoun_1 = list(
     data = "maze_pronoun_1",
     rows = maze_rows,
-    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
+    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item), beta ~ pronoun_1 * round_c),
     family = exgaussian(),
     prior = maze_priors,
-    init = rt_inits
+    init = rt_inits("pronoun_1")
   ),
   # pronoun_pair rather than pronoun_2 * pair_match: "they" only occurs in
   # matching pairs, so they x mismatch would be an empty cell.
@@ -187,26 +202,26 @@ model_specs <- list(
   maze_pronoun_2 = list(
     data = "maze_pronoun_2",
     rows = maze_rows,
-    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c || item)),
+    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c || item), beta ~ pronoun_pair * round_c),
     family = exgaussian(),
     prior = without_correlations(maze_priors),
-    init = rt_inits
+    init = rt_inits("pronoun_pair")
   ),
   spr_pronoun_1 = list(
     data = "spr_pronoun_1",
     rows = spr_rows,
-    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
+    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item), beta ~ pronoun_1 * round_c),
     family = exgaussian(),
     prior = spr_priors,
-    init = rt_inits
+    init = rt_inits("pronoun_1")
   ),
   spr_pronoun_2 = list(
     data = "spr_pronoun_2",
     rows = spr_rows,
-    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c | item)),
+    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c | item), beta ~ pronoun_pair * round_c),
     family = exgaussian(),
     prior = spr_priors,
-    init = rt_inits
+    init = rt_inits("pronoun_pair")
   ),
   # Among completions whose first target pronoun is she or he.
   cloze_she_vs_he = list(

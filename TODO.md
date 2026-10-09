@@ -45,8 +45,8 @@ check; or leave as is.
 - All 14 main fits (7 specs x 2 studies) done locally 2026-10-09 (each takes
   minutes; no cluster needed). maze_pronoun_2 backed off to uncorrelated item
   random effects (`||`); RT models start from data-scale inits (`rt_inits`).
-  Converged: R-hat <= 1.01, bulk ESS >= 493; maze_pronoun_2 2020 has 8/4000
-  divergent transitions. Results: `analysis/models/model_results.Rmd`
+  Converged: R-hat <= 1.01, bulk ESS >= 711, no divergences. maze_pronoun_1
+  2020 had 15 and 2 divergences refit with seeds 1 and 2 (not stuck). Results: `analysis/models/model_results.Rmd`
   (summaries saved to `analysis/models/summary/`). Next: look at results.
 - SPR region (decided 2026-10-08): arithmetic mean RT (ms, linear scale) of
   the pronoun and the next three words, one row per session, ex-Gaussian like
@@ -61,9 +61,10 @@ check; or leave as is.
   - keep the region when only some words are out of window (mean of the rest)
 - RT models use `exgaussian()` (decided 2026-10-07: RTs are strongly
   right-skewed; ex-Gaussian fit Maze best, shifted lognormal fit SPR slightly
-  better). Open: whether the tail (`beta`) should also vary by condition
-  (with a shared `beta`, Maze model means sit well off some observed cell
-  means, e.g. 2024 he–she post: observed ~2300 ms, model ~1730 ms).
+  better). The tail (`beta`) varies by condition x round (decided
+  2026-10-09; with a shared `beta`, Maze model means sat well off some
+  observed cell means, e.g. 2024 he–she post: observed ~2300 ms, model
+  ~1730 ms; now ~2150 ms). No item random effects on `beta` yet.
 - Add model versions with gender / politics (party, preference) as predictors.
 
 ## Robustness: demographic match
