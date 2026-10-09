@@ -37,7 +37,9 @@ prepare_fit <- function(spec_name, study, set = "main", model_data = NULL) {
   if (anyDuplicated(df$session_id)) stop(spec_name, " / ", study, ": a session appears more than once")
 
   label <- paste0(spec_name, "_", study, "_", set)
-  list(label = label, data = df, formula = spec$formula, family = spec$family, prior = spec$prior)
+  init <- if (is.null(spec$init)) "random" else rep(list(spec$init(df)), fit_settings$chains)
+  list(label = label, data = df, formula = spec$formula, family = spec$family, prior = spec$prior,
+       init = init)
 }
 
 fit_one <- function(prepared) {
@@ -48,8 +50,9 @@ fit_one <- function(prepared) {
   model_data <- prepared$data
   fit <- brm(prepared$formula, data = model_data, family = prepared$family, prior = prepared$prior,
              chains = fit_settings$chains, cores = fit_settings$cores, iter = fit_settings$iter,
-             warmup = fit_settings$warmup, control = fit_settings$control, backend = fit_settings$backend,
-             seed = fit_settings$seed, file = out_file, file_refit = "on_change")
+             warmup = fit_settings$warmup, init = prepared$init, control = fit_settings$control,
+             backend = fit_settings$backend, seed = fit_settings$seed, file = out_file,
+             file_refit = "on_change")
   print(summary(fit))
   invisible(fit)
 }

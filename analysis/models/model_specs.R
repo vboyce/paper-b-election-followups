@@ -4,6 +4,9 @@
 # (analysis/models/model_data.R) and gives a brms formula and family. A
 # formula left as NULL is not fitted; the fitting script stops if asked to
 # fit one.
+# An optional `init` is a function of the model's data that returns starting
+# values for some parameters (the same for every chain); others start at
+# Stan's default random inits.
 #
 # Variables available in every dataset (one value per session):
 #   session_id          participant/session (one trial each, so usually not a grouping factor)
@@ -118,6 +121,25 @@ maze_priors <- rt_priors(intercept_mean = 1000, prior_sd = 500, tail_mean = 500,
 # 499-564, Gaussian SD 47-68, tail mean 234-257, inside the SPR priors.
 spr_priors <- rt_priors(intercept_mean = 600, prior_sd = 400, tail_mean = 300, tail_sd = 150, sigma_sd = 100)
 
+# Starting values for ex-Gaussian RT models, on the scale of the data (ms).
+# With Stan's default random inits (-2 to 2) one chain can start with the
+# intercept near 0 ms, collapse its step size and never reach the posterior
+# (2026-10-09 local fits of maze_pronoun_1/2 2024: one chain per fit stuck
+# at intercept ~1 ms, R-hat 1.6). Only Intercept, sigma and beta are set;
+# every other parameter keeps the default random init, so chains still
+# start at different points.
+rt_inits <- function(df) {
+  rt_sd <- sd(df$rt)
+  list(Intercept = mean(df$rt), sigma = rt_sd / 4, beta = rt_sd / 2)
+}
+
+# For a model with uncorrelated random effects (`||`): there are no
+# correlation parameters, so validate_prior would reject the lkj prior.
+without_correlations <- function(priors) {
+  if (!"cor" %in% priors$class) stop("These priors have no correlation prior to drop")
+  priors[priors$class != "cor", ]
+}
+
 # Logistic / multinomial outcomes (logit scale).
 logit_priors <- c(
   set_prior("normal(0, 1)", class = "Intercept"),
@@ -154,30 +176,37 @@ model_specs <- list(
     rows = maze_rows,
     formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
     family = exgaussian(),
-    prior = maze_priors
+    prior = maze_priors,
+    init = rt_inits
   ),
   # pronoun_pair rather than pronoun_2 * pair_match: "they" only occurs in
   # matching pairs, so they x mismatch would be an empty cell.
+  # Random effects uncorrelated (backed off 2026-10-09): the maximal model
+  # (10 slopes + correlations, 10-12 items) had 30 (2020) and 7 (2024)
+  # divergent transitions, R-hat up to 1.018 and tail ESS down to 79.
   maze_pronoun_2 = list(
     data = "maze_pronoun_2",
     rows = maze_rows,
-    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c | item)),
+    formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c || item)),
     family = exgaussian(),
-    prior = maze_priors
+    prior = without_correlations(maze_priors),
+    init = rt_inits
   ),
   spr_pronoun_1 = list(
     data = "spr_pronoun_1",
     rows = spr_rows,
     formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
     family = exgaussian(),
-    prior = spr_priors
+    prior = spr_priors,
+    init = rt_inits
   ),
   spr_pronoun_2 = list(
     data = "spr_pronoun_2",
     rows = spr_rows,
     formula = bf(rt ~ pronoun_pair * round_c + (pronoun_pair * round_c | item)),
     family = exgaussian(),
-    prior = spr_priors
+    prior = spr_priors,
+    init = rt_inits
   ),
   # Among completions whose first target pronoun is she or he.
   cloze_she_vs_he = list(

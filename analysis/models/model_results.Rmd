@@ -1,0 +1,75 @@
+---
+title: "Paper B model results"
+output:
+  html_document:
+    toc: true
+    df_print: paged
+---
+
+Every fitted model in `analysis/models/fits/` (fit with `fit_model.R`): the
+brms summary, the coefficients, estimates before and after the election with
+the change (post - pre), and a plot of the model's predictions.
+
+Estimates are on the linear-predictor scale: ms for the RT models (the
+ex-Gaussian mean), log-odds for the cloze models (for `cloze_multinomial`,
+log-odds of each category vs. *he*). "post - pre" for a contrast is the
+`round_c` interaction; for the reference condition, the `round_c` effect.
+All are population-level (item random effects left out); intervals are 95%
+quantile intervals.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(here)
+library(brms)
+library(readr)
+library(purrr)
+library(knitr)
+source(here("analysis", "models", "model_summaries.R"))
+theme_set(theme_bw())
+
+mod_loc <- here("analysis", "models", "fits")
+summary_loc <- here("analysis", "models", "summary")
+fit_files <- list.files(mod_loc, pattern = "\\.rds$")
+if (length(fit_files) == 0) stop("No fitted models in ", mod_loc)
+```
+
+# Save model summaries
+
+One file per model in `analysis/models/summary/<model>/`: `coefs.rds`
+(Term, Estimate, lower, upper), `round_estimates.rds` and `formula.rds`.
+
+```{r save-summaries}
+do_model <- function(file) {
+  fit <- read_rds(here(mod_loc, file))
+  out_dir <- here(summary_loc, str_remove(file, "\\.rds$"))
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  coef_summary(fit) |> write_rds(here(out_dir, "coefs.rds"))
+  round_estimates(fit) |> write_rds(here(out_dir, "round_estimates.rds"))
+  fit$formula |> write_rds(here(out_dir, "formula.rds"))
+}
+
+walk(fit_files, do_model)
+```
+
+```{r show-models, results = "asis"}
+show_model <- function(file) {
+  fit <- read_rds(here(mod_loc, file))
+  label <- str_remove(file, "_main\\.rds$")
+  cat("\n\n# ", label, "\n\n", sep = "")
+
+  cat("```\n")
+  print(summary(fit))
+  cat("```\n\n")
+
+  cat("**Coefficients**\n")
+  print(kable(coef_summary(fit), digits = 2))
+
+  cat("\n\n**Before and after the election**\n")
+  print(kable(round_estimates(fit), digits = 2))
+
+  cat("\n\n")
+  print(plot_predictions(fit, title = label))
+}
+
+walk(fit_files, show_model)
+```
