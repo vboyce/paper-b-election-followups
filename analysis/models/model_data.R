@@ -85,16 +85,10 @@ build_model_data <- function(set = "main", settings = default_analysis_settings)
       left_join(reading_speed, by = "session_id", relationship = "many-to-one")
   }
 
-  # Reading speed: each session's mean log RT over the in-window words of the
-  # critical passage before pronoun 1, which no pronoun manipulation has
-  # reached yet. A predictor for the reading models (decided 2026-10-09: it
-  # explains ~70% of the variance in log SPR region RT).
-  reading_speed <- d$critical_words |>
+  # Reading speed is defined in analysis_data.R.
+  reading_speed <- d$sessions |>
     filter(session_id %in% kept, task %in% c("maze", "spr")) |>
-    inner_join(d$critical_words |> filter(is_pro1) |> select(session_id, pro1_word_index = word_index),
-               by = "session_id", relationship = "many-to-one") |>
-    filter(word_index < pro1_word_index, coalesce(rt >= settings$rt_min & rt <= settings$rt_max, FALSE)) |>
-    summarize(reading_speed = mean(log(rt)), reading_speed_words = n(), .by = session_id)
+    select(session_id, reading_speed, reading_speed_words)
 
   # SPR region: one row per session, RT = arithmetic mean (ms) of the pronoun
   # and the next three words. In the window only if all four words are.

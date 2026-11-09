@@ -24,7 +24,7 @@
 #
 # Reading datasets: maze_pronoun_1, maze_pronoun_2, spr_pronoun_1, spr_pronoun_2
 #   One row per session. Maze: the pronoun word. SPR: the region = the pronoun
-#   and the next three words, pooled (decided 2026-10-08; alternatives in TODO.md).
+#   and the next three words, pooled (decided 2026-10-08; alternatives in the to-do list).
 #   item                sentence item (sentence 1 for *_pronoun_1, sentence 2 for *_pronoun_2),
 #                       prefixed with the study: "2020-3", "2024-7"
 #   pronoun_1           factor: "he" (reference), "she", "they"

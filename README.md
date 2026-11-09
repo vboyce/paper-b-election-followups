@@ -45,7 +45,7 @@ each study's `README.md`.
 
 ## What's not here (yet)
 
-Open work items are listed in `TODO.md`.
+Open work items are tracked outside the repo.
 
 - The 2020 pilots (pilot-01/02/03) and the informal 2020 gender-pro-maze
   pilot - background/exploratory data, out of scope for now.

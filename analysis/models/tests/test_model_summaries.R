@@ -226,3 +226,91 @@ test_that("effect_draws leaves out covariates, which have no round_c interaction
 
   expect_setequal(unique(effects$term), c("Intercept", "x_c"))
 })
+
+# Saved summaries --------------------------------------------------------------
+
+# A summary folder like those model_results.Rmd writes, with made-up contents.
+write_fake_summary <- function(summary_dir, model) {
+  model_dir <- file.path(summary_dir, model)
+  dir.create(model_dir, recursive = TRUE)
+  saveRDS(brmsformula(rt ~ pronoun_1 * round_c), file.path(model_dir, "formula.rds"))
+  saveRDS(tibble(Term = "Intercept", Estimate = 1206.347, lower = 1120.453, upper = 1303.883),
+          file.path(model_dir, "coefs.rds"))
+  saveRDS(tibble(term = "she vs. he", round = factor("pre"), Estimate = 516.123, lower = 304.4, upper = 738.9),
+          file.path(model_dir, "round_estimates.rds"))
+}
+
+test_that("print_model_summary prints the formula, coefficients and round estimates", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "maze_pronoun_1_2020_main")
+
+  printed <- capture.output(print_model_summary("maze_pronoun_1_2020_main", summary_dir))
+
+  expect_true(any(grepl("rt ~ pronoun_1 * round_c", printed, fixed = TRUE)))
+  expect_true(any(grepl("^\\s*1\\s+Intercept\\s+1206.35\\s+1120.45\\s+1303.88", printed)))
+  expect_true(any(grepl("^\\s*1\\s+she vs. he, pre\\s+516.12\\s+304.4\\s+738.9", printed)))
+})
+
+test_that("read_model_summary labels each round estimate's Term by term and round, for picking rows by number", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "maze_pronoun_1_2020_main")
+
+  summaries <- read_model_summary("maze_pronoun_1_2020_main", summary_dir)
+
+  expect_named(summaries, c("formula", "coefs", "round_estimates", "scale"))
+  expect_equal(names(summaries$round_estimates)[1:4], c("Term", "Estimate", "lower", "upper"))
+  expect_equal(summaries$round_estimates$Term, "she vs. he, pre")
+  expect_equal(summaries$coefs$Term, "Intercept")
+})
+
+test_that("print_model_summary stops for an unknown model, listing the known ones", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "maze_pronoun_1_2020_main")
+
+  expect_error(print_model_summary("maze_pronoun_1_2020", summary_dir), "maze_pronoun_1_2020_main")
+})
+
+test_that("print_model_summary stops if a summary file is missing", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "maze_pronoun_1_2020_main")
+  file.remove(file.path(summary_dir, "maze_pronoun_1_2020_main", "coefs.rds"))
+
+  expect_error(print_model_summary("maze_pronoun_1_2020_main", summary_dir), "coefs.rds")
+})
+
+test_that("read_model_summary exponentiates log-odds (cloze) and log (SPR) models, not Maze", {
+  summary_dir <- withr::local_tempdir()
+  for (model in c("maze_pronoun_1_2020_main", "spr_pronoun_1_2020_main", "cloze_she_vs_he_2020_main")) {
+    write_fake_summary(summary_dir, model)
+  }
+
+  maze <- read_model_summary("maze_pronoun_1_2020_main", summary_dir)
+  spr <- read_model_summary("spr_pronoun_1_2020_main", summary_dir)
+  cloze <- read_model_summary("cloze_she_vs_he_2020_main", summary_dir)
+
+  expect_equal(maze$coefs$Estimate, 1206.347)
+  expect_equal(spr$coefs$upper, exp(1303.883))
+  expect_equal(cloze$round_estimates[, c("Estimate", "lower", "upper")],
+               tibble(Estimate = exp(516.123), lower = exp(304.4), upper = exp(738.9)))
+  expect_match(cloze$scale, "odds ratio")
+  expect_match(maze$scale, "ms")
+})
+
+test_that("read_model_summary stops for a model whose scale it doesn't know", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "recall_2020_main")
+
+  expect_error(read_model_summary("recall_2020_main", summary_dir), "scale")
+})
+
+test_that("read_model_summary puts a categorical model's category in Term and leaves out 'overall'", {
+  summary_dir <- withr::local_tempdir()
+  write_fake_summary(summary_dir, "cloze_multinomial_2020_main")
+  saveRDS(tibble(term = "overall", round = factor(c("pre", "post")), Estimate = 0, lower = 0, upper = 0,
+                 .category = "she vs. he"),
+          file.path(summary_dir, "cloze_multinomial_2020_main", "round_estimates.rds"))
+
+  summaries <- read_model_summary("cloze_multinomial_2020_main", summary_dir)
+
+  expect_equal(summaries$round_estimates$Term, c("she vs. he, pre", "she vs. he, post"))
+})

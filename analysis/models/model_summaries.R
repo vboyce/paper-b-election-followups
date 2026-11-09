@@ -265,3 +265,74 @@ plot_comparison <- function(fits, title = NULL) {
     facet_wrap(~model, scales = "free_y") +
     labs(y = y_labels, title = title)
 }
+
+# Saved summaries ----------------------------------------------------------------
+
+# The scale each kind of model's saved estimates are reported on, by the model
+# name's first part. Maze is in ms. SPR (log(RT - shift)) and cloze (log-odds)
+# are exponentiated: ratios for SPR, odds and odds ratios for cloze.
+summary_scales <- c(
+  maze = "ms (ex-Gaussian mean; beta_ terms are log scale)",
+  spr = "exp(): ratio of RT - shift for effects and changes, ms above the shift for cells",
+  cloze = "exp(): odds ratio for effects and changes, odds for cells"
+)
+exponentiated_summaries <- c("spr", "cloze")
+
+# A model's formula, coefficients and round estimates, from the files
+# model_results.Rmd saves in summary/<model>/, so a model's results can be
+# used without loading the fit. `model` is the folder name, e.g.
+# "maze_pronoun_1_2020_main". Both tables have Term, Estimate, lower and upper
+# columns first, so the manuscript's stats() and stats_text() can pick a row
+# by number from either. The round estimates' Term is "<category>, <term>,
+# <round>", leaving out a category the model doesn't have and the term
+# "overall". Estimates are on `scale` (see summary_scales); exponentiated
+# estimates are exp() of the posterior mean of the log-scale draws.
+read_model_summary <- function(model, summary_dir = here::here("analysis", "models", "summary")) {
+  model_dir <- file.path(summary_dir, model)
+  if (!dir.exists(model_dir)) {
+    stop("No summary folder for '", model, "' in ", summary_dir, ". Models: ",
+         str_flatten_comma(list.files(summary_dir)))
+  }
+  kind <- str_extract(model, "^[a-z]+")
+  if (!kind %in% names(summary_scales)) {
+    stop("Don't know the scale of '", model, "': its name must start with one of ",
+         str_flatten_comma(names(summary_scales)))
+  }
+  paths <- file.path(model_dir, c("formula.rds", "coefs.rds", "round_estimates.rds"))
+  names(paths) <- c("formula", "coefs", "round_estimates")
+  missing <- paths[!file.exists(paths)]
+  if (length(missing) > 0) stop("Missing summary files: ", str_flatten_comma(missing))
+  summaries <- map(paths, readRDS)
+
+  category_label <- if (".category" %in% names(summaries$round_estimates)) {
+    str_c(summaries$round_estimates$.category, ", ")
+  } else {
+    ""
+  }
+  summaries$round_estimates <- summaries$round_estimates |>
+    mutate(Term = str_c(category_label, if_else(term == "overall", "", str_c(term, ", ")), round)) |>
+    relocate(Term, Estimate, lower, upper)
+  if (kind %in% exponentiated_summaries) {
+    exponentiate <- \(table) mutate(table, across(c(Estimate, lower, upper), exp))
+    summaries$coefs <- exponentiate(summaries$coefs)
+    summaries$round_estimates <- exponentiate(summaries$round_estimates)
+  }
+  c(summaries, scale = summary_scales[[kind]])
+}
+
+# Prints read_model_summary()'s tables with row numbers, to look up the row
+# to pass to stats() / stats_text() in the manuscript. Returns them invisibly.
+print_model_summary <- function(model, summary_dir = here::here("analysis", "models", "summary")) {
+  summaries <- read_model_summary(model, summary_dir)
+  for_printing <- \(table) table |>
+    select(Term, Estimate, lower, upper) |>
+    mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+    as.data.frame()
+  cat("Model:", model, "\nScale:", summaries$scale, "\n\nFormula:\n")
+  print(summaries$formula)
+  cat("\nCoefficients (posterior mean, 95% CrI):\n")
+  print(for_printing(summaries$coefs))
+  cat("\nEstimates before and after the election:\n")
+  print(for_printing(summaries$round_estimates))
+  invisible(summaries)
+}
