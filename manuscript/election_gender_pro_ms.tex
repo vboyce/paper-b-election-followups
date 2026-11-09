@@ -1,0 +1,406 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+  english,
+  man,floatsintext]{apa6}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+% Make \paragraph and \subparagraph free-standing
+\makeatletter
+\ifx\paragraph\undefined\else
+  \let\oldparagraph\paragraph
+  \renewcommand{\paragraph}{
+    \@ifstar
+      \xxxParagraphStar
+      \xxxParagraphNoStar
+  }
+  \newcommand{\xxxParagraphStar}[1]{\oldparagraph*{#1}\mbox{}}
+  \newcommand{\xxxParagraphNoStar}[1]{\oldparagraph{#1}\mbox{}}
+\fi
+\ifx\subparagraph\undefined\else
+  \let\oldsubparagraph\subparagraph
+  \renewcommand{\subparagraph}{
+    \@ifstar
+      \xxxSubParagraphStar
+      \xxxSubParagraphNoStar
+  }
+  \newcommand{\xxxSubParagraphStar}[1]{\oldsubparagraph*{#1}\mbox{}}
+  \newcommand{\xxxSubParagraphNoStar}[1]{\oldsubparagraph{#1}\mbox{}}
+\fi
+\makeatother
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+\ifLuaTeX
+\usepackage[bidi=basic,shorthands=off]{babel}
+\else
+\usepackage[bidi=default,shorthands=off]{babel}
+\fi
+\ifLuaTeX
+  \usepackage{selnolig} % disable illegal ligatures
+\fi
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% Manuscript styling
+\usepackage{upgreek}
+\captionsetup{font=singlespacing,justification=justified}
+
+% Table formatting
+\usepackage{longtable}
+\usepackage{lscape}
+% \usepackage[counterclockwise]{rotating}   % Landscape page setup for large tables
+\usepackage{multirow}		% Table styling
+\usepackage{tabularx}		% Control Column width
+\usepackage[flushleft]{threeparttable}	% Allows for three part tables with a specified notes section
+\usepackage{threeparttablex}            % Lets threeparttable work with longtable
+
+% Create new environments so endfloat can handle them
+% \newenvironment{ltable}
+%   {\begin{landscape}\centering\begin{threeparttable}}
+%   {\end{threeparttable}\end{landscape}}
+\newenvironment{lltable}{\begin{landscape}\centering\begin{ThreePartTable}}{\end{ThreePartTable}\end{landscape}}
+
+% Enables adjusting longtable caption width to table width
+% Solution found at http://golatex.de/longtable-mit-caption-so-breit-wie-die-tabelle-t15767.html
+\makeatletter
+\newcommand\LastLTentrywidth{1em}
+\newlength\longtablewidth
+\setlength{\longtablewidth}{1in}
+\newcommand{\getlongtablewidth}{\begingroup \ifcsname LT@\roman{LT@tables}\endcsname \global\longtablewidth=0pt \renewcommand{\LT@entry}[2]{\global\advance\longtablewidth by ##2\relax\gdef\LastLTentrywidth{##2}}\@nameuse{LT@\roman{LT@tables}} \fi \endgroup}
+
+% \setlength{\parindent}{0.5in}
+% \setlength{\parskip}{0pt plus 0pt minus 0pt}
+
+% Overwrite redefinition of paragraph and subparagraph by the default LaTeX template
+% See https://github.com/crsh/papaja/issues/292
+\makeatletter
+\renewcommand{\paragraph}{\@startsection{paragraph}{4}{\parindent}%
+  {0\baselineskip \@plus 0.2ex \@minus 0.2ex}%
+  {-1em}%
+  {\normalfont\normalsize\bfseries\itshape\typesectitle}}
+
+\renewcommand{\subparagraph}[1]{\@startsection{subparagraph}{5}{1em}%
+  {0\baselineskip \@plus 0.2ex \@minus 0.2ex}%
+  {-\z@\relax}%
+  {\normalfont\normalsize\itshape\hspace{\parindent}{#1}\textit{\addperi}}{\relax}}
+\makeatother
+
+\makeatletter
+\usepackage{etoolbox}
+\patchcmd{\maketitle}
+  {\section{\normalfont\normalsize\abstractname}}
+  {\section*{\normalfont\normalsize\abstractname}}
+  {}{\typeout{Failed to patch abstract.}}
+\patchcmd{\maketitle}
+  {\section{\protect\normalfont{\@title}}}
+  {\section*{\protect\normalfont{\@title}}}
+  {}{\typeout{Failed to patch title.}}
+\makeatother
+
+\usepackage{xpatch}
+\makeatletter
+\xapptocmd\appendix
+  {\xapptocmd\section
+    {\addcontentsline{toc}{section}{\appendixname\ifoneappendix\else~\theappendix\fi: #1}}
+    {}{\InnerPatchFailed}%
+  }
+{}{\PatchFailed}
+\makeatother
+\keywords{TODO}
+\usepackage{lineno}
+
+\linenumbers
+\usepackage{csquotes}
+\usepackage{setspace}\singlespacing
+\setlength{\parskip}{0pt}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdfauthor={Veronica Boyce1 \& TODO1},
+  pdflang={en-EN},
+  pdfkeywords={TODO},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{TODO}
+\author{Veronica Boyce\textsuperscript{1} \& TODO\textsuperscript{1}}
+\date{}
+
+
+\shorttitle{TODO}
+
+\authornote{
+
+Author contributions: TODO
+Use of generative AI: TODO
+
+Correspondence concerning this article should be addressed to Veronica Boyce. E-mail: \href{mailto:vboyce@mit.edu}{\nolinkurl{vboyce@mit.edu}}
+
+}
+
+\affiliation{\vspace{0.5cm}\textsuperscript{1} Massachusetts Institute of Technology}
+
+\abstract{%
+TODO
+}
+
+
+
+\begin{document}
+\maketitle
+
+\begin{figure}[tb]
+
+{\centering \includegraphics[width=0.95\linewidth]{method-figure/method_overview} 
+
+}
+
+\caption{TODO}\label{fig:method-overview}
+\end{figure}
+
+\begin{figure}[tb]
+
+{\centering \includegraphics[width=1\linewidth]{figs/results-overview-1} 
+
+}
+
+\caption{TODO}\label{fig:results-overview}
+\end{figure}
+
+\section{Introduction}\label{introduction}
+
+Language, thought, and reality all influence each other. The realities of the world influence who we talk about and how we talk about them, which in turn influences how we think about people and the world. We directly experience some of the world, but we also learn and share a lot about the world via language, which is an interface between thought and the world.
+
+One salient social topic is gender, which is also reflected in English through the specification of gender on pronouns. The role of language as an intermediary means that in cases of language is has the possibility of reflecting, or exacerbating gender stereotypes.
+
+How language reflects thoughts and the world is relevant both from a social perspective because it's a potential avenue or obstacle to social change. But langauge and the world is also relevant to understanding the language system.
+
+Bleh.
+
+When pronouns are used and accepted in third person singular contexts (he, she, they) seems to depend both on the gendered-ness of the referent and the known-ness of the referent. The more known the referent is (real person, fictional first name, specific role noun, generic like every student) the more a gender-matching pronoun is expected and the stronger the mismatch is. This also correlates with a gradient in when they is accepted; the more known the referent, the less they is accepted for a strongly binary-gendered co-referent. Additionally, the acceptability of he, she or they also depends on the gender of the referent, even when the gender is not categorical, but probabilistic like a student among a group, or a role noun that refers to a group of known gender composition. Thus, if a group is predominantly (thought to be) of one gender, using a matching gendered pronoun is more accepted than if the group is thought to be more evenly gendered.
+
+Gendered pronouns have been studied from a variety of angles, including prescriptivism, gender equality / gender-fair language movements, linguistic theory, and usage.
+
+From a psycholinguistics angle, both the production, interpretation, and processing of gendered pronouns is relevant to understanding the mapping between gendered-ness and specificity.
+
+Gendered pronouns production and processing both reveals information about the person's believes about the gender of the referent, and about their overall mapping between genders and pronouns.
+
+In particular, there are questions about whether they functions as a neutral pronoun; i.e.~one providing no additional gender information about the co-referent, or whether it is biased; i.e.~used or interpreted asymmetrically. Similarly, one may wonder whether he and she are symmetric in their usage and interpretation with regard to the gendered information. In the past, when \textit{he} was claimed to be a generic pronoun (in addition to the masculine pronoun), the prescriptivism treated he as asymmetric to she, but studies on usage belied this, given that he tended to be interpreted as masculine, and also not produced for ``generic'' conditions where the probabilistic gender was feminine. Instead, the ``generic'' usage of he is likely linked to the larger androcentrism issue where man is a more prototypical person than woman (not just linguistically).
+
+There is a rich literature looking at the processing of gendered pronouns. Binary gender mismatches elicit slowdowns for he used for feminine referents and she for masculine referents (magnitude?), with the scale of mismatch penalty determined by the strength of the genderedness (categorical, stereotype, mild stereotype). Work on singular they suggests that they is most easily processed when the antecedent is less known or less gendered. As rates of singular they change over time, there may be differences in the processing and acceptability of they over time and between individuals.
+
+On the production side, people produce \ldots{}
+
+The majority of studies on the production and interpretation of gendered pronouns use fictional set-ups, with only a few studies using real-world referents. Specific real-world referents tend to be individuals of known gender as in CITE but real-world descriptions can also be used to assess the use of pronouns with nouns that have only probabilistic gender. In particular, uncertainty over the future creates this probabilistic state when a certain NP refers to one of multiple people with certain probabilities.
+
+(\textbf{vondermalsburg?}) used the 2016 US presidential election to test gendered pronouns co-referring to the ``next US president'' who in the lead up to the election was a noun with probabilistic gender, that could be tracked via expectations about who would win the election (via polls, prediction markets, and individual elicitations). They found that \ldots.
+After the election, the gender of the ``next US president'' shifted to being categorically male, and both production and processing shifted accordingly. {[}also something something france; UK{]}
+
+More recent US presidential elections have also featured major party candidates of multiple genders, thus again setting up situations where in the lead-up to the election, the phrase ``the next US president'' or ``the next US Vice President'' carries uncertain and probabilistic gender. In the case of presidents and vice presidents, there is both the in the moment real-world probability (or the mental probability of the participant), as well as potential cultural and linguistic biases around the gender of a president or more generally, the gender of a newsworthy person. At the time of each election, in the US, the only office holders of that office had been male.
+
+One way that he and she pronouns are asymmetric is that he occurs more often in corpora, and presumably also in news corprora as males are more often the subjects of news stories.
+
+These follow up election results further the picture both because there are ongoing changes in language evolution (in particular increasing use and acceptance of singular they), and because the 2020 election in particular provides a case where the winning candidate was a women, so the gender of the candidate resolved to the less-historically-common option. Post election results there pit the long-standing (vice) president -- man/he association against the real world outcomes of late 2020. It also provides another case of how processing of they works for both gender known and gender-probabilistic referents.
+
+Elections provide a rare case where there are gender-unknown referents who can come from a small pool of options with shared probabilities.
+
+TODO figure out what the key framing questions are
+and then what the minimal set-up is
+
+\section{Results}\label{results}
+
+\begin{verbatim}
+##  [1] "cloze_multinomial_2020_main"      "cloze_multinomial_2024_main"     
+##  [3] "cloze_she_vs_he_2020_main"        "cloze_she_vs_he_2024_main"       
+##  [5] "cloze_they_vs_gendered_2020_main" "cloze_they_vs_gendered_2024_main"
+##  [7] "maze_pronoun_1_2020_main"         "maze_pronoun_1_2024_main"        
+##  [9] "maze_pronoun_2_2020_main"         "maze_pronoun_2_2024_main"        
+## [11] "spr_pronoun_1_2020_main"          "spr_pronoun_1_2024_main"         
+## [13] "spr_pronoun_2_2020_main"          "spr_pronoun_2_2024_main"
+\end{verbatim}
+
+\begin{verbatim}
+## Model: spr_pronoun_1_2020_main 
+## Scale: exp(): ratio of RT - shift for effects and changes, ms above the shift for cells 
+## 
+## Formula:
+## rt ~ pronoun_1 * round_c + speed_c + (pronoun_1 * round_c | item) 
+## 
+## Coefficients (posterior mean, 95% CrI):
+##                    Term Estimate  lower  upper
+## 1             Intercept   321.97 292.92 352.99
+## 2          pronoun_1she     1.05   0.98   1.13
+## 3         pronoun_1they     0.98   0.90   1.06
+## 4               round_c     1.11   1.01   1.22
+## 5               speed_c     3.55   3.20   3.93
+## 6  pronoun_1she:round_c     0.82   0.72   0.94
+## 7 pronoun_1they:round_c     0.92   0.79   1.07
+## 
+## Estimates before and after the election:
+##                       Term Estimate  lower  upper
+## 1                  he, pre   306.11 277.68 337.19
+## 2                 he, post   338.65 301.80 378.05
+## 3           he, post - pre     1.11   1.01   1.22
+## 4                 she, pre   355.84 322.85 392.44
+## 5                she, post   323.06 286.09 363.79
+## 6          she, post - pre     0.91   0.82   1.02
+## 7                they, pre   311.74 277.80 347.74
+## 8               they, post   318.14 276.12 368.51
+## 9         they, post - pre     1.02   0.90   1.17
+## 10         she vs. he, pre     1.16   1.08   1.25
+## 11        she vs. he, post     0.95   0.85   1.07
+## 12  she vs. he, post - pre     0.82   0.72   0.94
+## 13        they vs. he, pre     1.02   0.93   1.11
+## 14       they vs. he, post     0.94   0.83   1.07
+## 15 they vs. he, post - pre     0.92   0.79   1.07
+\end{verbatim}
+
+\section{Boring results}\label{boring-results}
+
+Before the 2020 election, participants overall rated it XX\% likely for the Democrats to win and ZZ\% likely for the Republicans to win. At the time, polling \ldots{} etc. So, it was slightly expected that the next US Vice President would be female, but {[}there was a lot of uncertainty?{]}. At the time, pronoun completions co-referring to the next VP were \%\% she, \%\% he, \%\% they, and \%\% hedged forms (she/he, his or her) (N=??? completions with a coreferring pronoun). She pronouns were rarer than he pronouns (OR: 0.38 {[}0.18, 0.74{]}). At the same time, she pronouns were slower to process than he pronouns by 516.10 {[}303.68, 737.60{]} ms in Maze, and {[}TODO SPR{]}.
+
+After the election was called for Biden/Harris on date, prediction markets placed the probability of Biden/Harris (and thus a female VP) at XX. Participants event expectations were more hedged, perhaps from concerns around election subversion, but they still placed ZZ probability on a Biden/Harris win. Thus, over a short period of time, the probability that ``the next US Vice President'' would be female substantially increased. How did this change the production and processing of gendered co-referring pronouns? Pronoun completions in the post-election wave were rarer (N=blah), but they were \%\% she, \%\% he, \%\% they, and \%\% hedged forms. {[}comment about trends{]}. There was an interaction in the ratio of she and he pronouns before to after the election, with she pronouns rising by an odds ratio of 5.24 {[}1.73, 15.88{]}. After the election, she pronouns became substantially faster to process than before the election (-575.68 {[}-821.65, -327.85{]}), and were numerically faster than he (-194.15 {[}-403.02, 23.50{]}). {[}TODO SPR{]}
+
+\subsection{Brief methods}\label{brief-methods}
+
+We conducted waves of data collection both before and after the 2020 and 2024 US presidential elections. Participants completed either a production or a processing task and gave their expectations about who would be the next (vice) president (TODO compare what exactly we did\ldots) After excluding inattentive and repeat participants\ldots{}
+Following (\textbf{vondermalsburg?}), We limited the experiment to native English speaking US citizen residing in the US. Populations across the prior 2016 results, 2020 results, and 2024 results is not directly comparable given shifts in the populations of crowd-sourcing platforms and our switch to Prolific for 2024.
+
+The event expectation task asked participants to move sliders indicating the probability that the Democratic candidate, Republican candidate, or someone else would win the election.
+
+\subsection{Pre-election results}\label{pre-election-results}
+
+In 2020, at the time of the pre-election data-wave, participants on average gave \%\% probability to the female candidate (Harris). Polling and betting markets also favored the Democrats at the time {[}CITE{]} The sentence completion task provided a set-up sentence and a sentence fragment describing something the next US Vice President would do. Participants were asked to complete the sentence. The production of pronouns co-referring with the ``next Vice President'' were felicious, but only \%\% contained a pronoun that co-referred to the future officeholder. Of these, \%\% used he, \%\% used they, \%\% were she, and \%\% used he/she or he or she forms. Notably, even though a female VP was considered more likely than a male VP, masculine pronouns were used more than feminine pronouns.
+
+In 2024, at the time of the pre-election data wave, participants on average gave \%\% probability to Harris. Polling and betting markets were very close {[}CITE{]}. Pronoun completions were \%\% used he, \%\% used they, \%\% were she, and \%\% used he/she or he or she forms. Thus, for a close to even event expectations, participants were slightly more likely to use he than she and generally favored ``they'' or hedged forms.
+
+To increase our sensitivity to detect processing effects on pronouns, we added Maze (CITE) as an option in 2020 and fully switched to Maze in 2024 (is this even true).
+
+TODO figure of expt design (may be slides to pull from)
+
+TODO results figure
+** pre-election \& post-election participant results
+
+{[}look at graph results while writing this{]}
+Before the election, we can compare the likely gender of the target office, the relative pronouns produced in co-reference, and the relative difficulty of reading different pronouns.
+
+As an additional manipulation, consistent with \ldots{} prior work, we also compared processing on a second pronoun that could either match or mismatch the preceding pronoun\ldots{}
+
+TODO make sure we run SPR/Maze results on a log-normal etc etc
+
+\subsection{Post-election results}\label{post-election-results}
+
+After the election, the referent had known gender. In the case of 2020, while the election had been called before the post-election data collection wave, there was still some residual uncertainty about the next president expressed by participants, potentially related to the potential for unfaithful electors and discourse around a ``stolen'' election.
+
+In both cases, post-election, \ldots{} we see rapid shifts in the event expectation, production, and processing profiles.
+
+In 2020, after the election was called for Biden/Harris\ldots{}
+
+\subsection{Demographics}\label{demographics}
+
+How do participant demographics and preferences affect their production and processing?
+TODO
+
+\section{Discussion}\label{discussion}
+
+What do we make of these asymetries that seem to linguistically disprefer women? One complication is that it is difficult to tell when the bias is in the language versus when the language is a veridical representation of the real world. For instance, is the lower representaiton of women in media (and thus in the linguistic exposures people have) a product of women being under-reported on, or women being underrepresented in the populations that are reported on? CITE suggests that both are contributing factors.
+
+\begin{itemize}
+\tightlist
+\item
+  how quickly real world information affects processing
+\end{itemize}
+
+Elections provide a rare case where there are gender-unknown referents who can come from a small pool of options with shared probabilities. Theoretically, any other case where there are probabilistic options could also be framed in this way, but in most cases people may both be less aware of the options (I'm sure someone has opinions on Best Director winners, but \ldots) and less aware of the relative probabilities (more local elections, where there is both less extensive polling/betting and less wide publicity of the same).
+
+\section{Methods}\label{methods}
+
+We conducted waves of data collection both before and after the 2020 and 2024 US presidential elections.
+
+\subsection{Participants}\label{participants}
+
+In 2020, data was collected from participants on MTurk. For the pre-election round, data was collected dates and for the post-election round, data was collected on dates.
+
+{[}exclusions{]} Only participant who completed the task were included; repeat participants (same ID or same IP) were excluded, and only participants who had not participated in the pre-election round were included post-election. Only participants who self reported as being native English speakers, US citizens, and US residents were included.
+
+For the Maze and SPR results, sessions with more than 2 words with RTs under 180 ms were excluded (pressing this quickly is indicative of inattention or rapid pressing without paying attention). For Maze, sessions where the correct word to continue the sentence was selected less than 80\% of the time were excluded {[}CITE boyce 2023{]}.
+
+For the sentence completions, nonsense continuations such as single words that did not fit the sentence, copy-pasted text, or numbers were excluded.
+
+Event expectation tasks were dropped if the other session task was dropped; event expectations with all siders at 0 were not included because probabilities were uninterpretable.
+
+\subsection{Material}\label{material}
+
+\subsection{Procedure}\label{procedure}
+
+In 2020, some participatns were asked the event expectations in terms of the next VP and others in terms of the next president.
+
+The Maze and SPR items were each followed by a yes/no comprehension question.
+\#\# Data analysis
+
+coding of he/she/they completions
+
+\section{TODO supplement}\label{todo-supplement}
+
+\begin{itemize}
+\tightlist
+\item
+  flow-chart of participant exclusions \& exclusions / thing
+\item
+  robustness checks
+\end{itemize}
+
+\newpage
+
+\section{References}\label{references}
+
+\protect\phantomsection\label{refs}
+
+
+\end{document}

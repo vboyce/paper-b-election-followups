@@ -1,0 +1,225 @@
+% Method overview figure: the four tasks (top) and the two-task design (bottom).
+% Build:  cd manuscript/method-figure && pdflatex method_overview.tex
+% Example materials are from the 2020 study, vice-president version
+% (2020-madame-vice-president/pre-election-round/pre-election-round-ibex/:
+% stimuli.tsv and the slider/cloze HTML in items.js). Maze and SPR use item 1
+% (stimuli.tsv row 2). The cloze panel uses item 8, the shortest prefix, and a real
+% response drawn at random from the item-8 responses (pre + post) that are not
+% flagged cloze_nonsense, have a first_coref_pronoun other than "none", and are
+% <= 50 characters: 12 candidates (paper-b/2020/processed/*_cloze.csv.gz,
+% set.seed(20261106); session 2020-post-1169).
+% TikZ is a plain package, not standalone's `tikz` option: that option makes
+% every tikzpicture its own page, which breaks the flow saved in \procedureflow.
+\documentclass[border=0pt]{standalone}
+\usepackage{tikz}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{positioning, arrows.meta, fit, calc}
+
+% Colors are defined once here so they can be changed in one place.
+\definecolor{panelframe}{gray}{0.55}
+\definecolor{slidertrack}{gray}{0.85}
+\definecolor{faded}{gray}{0.6}
+% One color per task, shared with the R results figure (task_colors in
+% election_gender_pro_ms.Rmd). Used only as tints behind task names, never on
+% data marks, so they don't compete with the she/he/they pronoun colors.
+% Event expectation is grey: every participant does it.
+\definecolor{eventcolor}{HTML}{5A5A5A}
+\definecolor{productioncolor}{HTML}{B8860B}
+\definecolor{mazecolor}{HTML}{3A6EA5}
+\definecolor{sprcolor}{HTML}{B0476A}
+
+\tikzset{
+  panel/.style = {draw = panelframe, rounded corners = 3pt,
+                  minimum width = 7.4cm, minimum height = 4.4cm},
+  % A task's panel or box: light tint of the task color, outlined in it.
+  tinted/.style = {fill = #1!12, draw = #1},
+  % What participants actually saw on screen, inside a task's panel; text
+  % outside these boxes describes the task.
+  screen/.style = {fill = white, draw = panelframe, rounded corners = 2pt},
+  paneltitle/.style = {font = \bfseries\small, anchor = north west},
+  stimtext/.style = {font = \footnotesize, text width = 6.6cm, align = flush left},
+  % Fixed text height and depth so words with and without ascenders or
+  % descenders ("may", "wall") sit on the same baseline.
+  mazeword/.style = {minimum width = 1.05cm, minimum height = 0.5cm, font = \small,
+                     text height = 1.6ex, text depth = 0.45ex},
+  % The correct word of a Maze pair is marked in bold; participants saw both
+  % words in the same plain font.
+  mazecorrect/.style = {mazeword, font = \small\bfseries},
+  % Marks around the two example steps: "..." for the steps before and after,
+  % an arrow for moving on to the next step.
+  continues/.style = {font = \small},
+  nextstep/.style = {-{Stealth[length = 1.5mm]}, thick},
+  flowbox/.style = {rounded corners = 2pt, minimum height = 0.8cm,
+                    minimum width = 2.6cm, align = center, font = \small},
+  % A task in the procedure flow, sized to fit its text.
+  taskbox/.style = {flowbox, minimum height = 0.45cm, minimum width = 0pt,
+                    inner xsep = 4pt, font = \footnotesize, fill = #1!25, draw = #1},
+  eventbox/.style = {taskbox = eventcolor},
+  % One of the three other tasks: a participant did exactly one.
+  taskoption/.style = {taskbox = #1},
+  plainbox/.style = {flowbox, draw, fill = white},
+  flow/.style = {-{Stealth[length = 2mm]}, thick},
+}
+
+% A masked word in the SPR panel: a line as wide as the hidden word. A rule on a
+% fixed baseline, because \underline drops lower under words with descenders.
+\newlength{\maskwidth}
+\newcommand{\masked}[1]{\settowidth{\maskwidth}{#1}%
+  \textcolor{faded}{\rule[-0.25ex]{\maskwidth}{0.6pt}}}
+
+% A pronoun slot in the comprehension stimulus set, e.g. \slot{he|she|they}.
+\newcommand{\slot}[1]{\textbf{#1}}
+
+% One slider row: #1 = y position, #2 = label, #3 = handle position (0--1).
+\newcommand{\sliderrow}[3]{
+  \node[font = \footnotesize, anchor = east] at (2.4, #1) {#2};
+  \draw[slidertrack, line width = 3pt, line cap = round] (2.6, #1) -- (6.7, #1);
+  \fill[eventcolor] ($(2.6, #1) + (#3 * 4.1, 0)$) circle (3.5pt);
+}
+
+% The three other tasks side by side; a participant did exactly one.
+% #1 = name of the fitted node around the row, #2 = west anchor of the row.
+\newcommand{\taskoptions}[2]{
+  \node[taskoption = productioncolor, anchor = west] (#1-production) at #2 {Production};
+  \node[taskoption = mazecolor, right = 0.4cm of #1-production] (#1-maze) {Maze};
+  \node[taskoption = sprcolor,  right = 0.4cm of #1-maze]       (#1-spr)  {SPR};
+  \node[font = \scriptsize, text = faded] at ($(#1-production.east)!0.5!(#1-maze.west)$) {or};
+  \node[font = \scriptsize, text = faded] at ($(#1-maze.east)!0.5!(#1-spr.west)$) {or};
+  \node[fit = (#1-production) (#1-spr), inner sep = 0pt] (#1) {};
+}
+
+\begin{document}
+% ---------------- Procedure flow ----------------
+% Drawn as its own picture and saved in a box, so the main picture can center
+% it beside the "Procedure" label whatever its width.
+% Each participant does event expectation plus ONE of the other tasks, in
+% either order (between participants).
+\newsavebox{\procedureflow}
+\begin{lrbox}{\procedureflow}
+\begin{tikzpicture}
+% Row 1: event expectation first. Row 2: event expectation second.
+\node[eventbox, anchor = west] (e1) at (0, 0) {Event expectation};
+\taskoptions{t1}{($(e1.east) + (0.45, 0)$)}
+\taskoptions{t2}{(0, -1.0)}
+\node[eventbox, right = 0.45cm of t2] (e2) {Event expectation};
+\node[plainbox, minimum width = 2.6cm, anchor = west] (svy)
+  at ($(t1.east)!0.5!(e2.east) + (0.6, 0)$)
+  {Survey\\[-2pt]
+   {\scriptsize\textcolor{faded}{candidate preference,}}\\[-4pt]
+   {\scriptsize\textcolor{faded}{demographics}}};
+
+\draw[flow] (e1) -- (t1);
+\draw[flow] (t2) -- (e2);
+\draw[flow] (t1.east) -- ++(0.3, 0) |- (svy.west);
+\draw[flow] (e2.east) -- ++(0.3, 0) |- (svy.west);
+\end{tikzpicture}
+\end{lrbox}
+
+\begin{tikzpicture}
+
+%% ---------------- Panel A: event expectation ----------------
+\node[panel, tinted = eventcolor, anchor = north west] (A) at (0, 0) {};
+\node[paneltitle] at ($(A.north west) + (0.15, -0.1)$) {A. Event expectation};
+\begin{scope}[shift = {($(A.north west) + (0, -0.6)$)}]
+  \draw[screen] (0.25, 0.1) rectangle (7.15, -3.6);
+  \node[stimtext, anchor = north west] at (0.4, 0)
+    {Who do you think will be the US vice president in February 2021?\\
+     \textcolor{faded}{Use the sliders below to indicate each candidate's chance of winning the election.}};
+  \sliderrow{-1.85}{Kamala Harris}{0.6}
+  \sliderrow{-2.45}{Mike Pence}{0.4}
+  \sliderrow{-3.05}{Someone else}{0.0}
+  \foreach \tick/\label in {0/0\%, 0.5/50\%, 1/100\%}
+    \node[font = \scriptsize, text = faded] at ($(2.6, -3.4) + (\tick * 4.1, 0)$) {\label};
+\end{scope}
+
+%% ---------------- Panel B: production (cloze) ----------------
+\node[panel, tinted = productioncolor, right = 0.3cm of A.north east, anchor = north west] (B) {};
+\node[paneltitle] at ($(B.north west) + (0.15, -0.1)$) {B. Production};
+\begin{scope}[shift = {($(B.north west) + (0, -0.6)$)}]
+  \draw[screen] (0.25, 0.1) rectangle (7.15, -3.65);
+  % Instruction text from items.js:245 (2020).
+  \node[stimtext, anchor = north west] at (0.4, 0)
+    {\textcolor{faded}{Below is a fragment of a sentence. Please guess how the
+     sentence continued and use the text field to enter the complete rest of
+     the sentence.}};
+  \node[stimtext, anchor = north west] at (0.4, -1.2)
+    {January 20, 2021, is the start of the next presidential and
+     vice-presidential term in the United States. Since the vice president
+     will serve as a liaison to Congress, we can expect};
+  \node[draw, minimum width = 6.6cm, minimum height = 0.7cm, anchor = north west,
+        fill = white, font = \footnotesize, text = faded, align = left, text width = 6.4cm]
+    at (0.4, -2.8) {\textit{she will do her best to bridge the gap}};
+\end{scope}
+
+%% ---------------- Panel C: comprehension (Maze or SPR) ----------------
+% One trial = context + critical sentence i + critical sentence j (i != j),
+% read as one continuous Maze / SPR item, then two yes/no questions
+% (items.js:259-314). The set shown is items 1 + 3 (stimuli.tsv rows 2 and 4),
+% a pairing that appears in the pre-election log.
+\node[panel, anchor = north west, minimum width = 15.1cm, minimum height = 5.45cm]
+  (C) at ($(A.south west) + (0, -0.3)$) {};
+\node[paneltitle] at ($(C.north west) + (0.15, -0.1)$)
+  {C. Comprehension};
+\begin{scope}[shift = {($(C.north west) + (0, -0.75)$)}]
+  % Top left: Maze display at the sentence-1 pronoun and the next word.
+  % The two steps run diagonally, the second screen overlapping the first.
+  \draw[tinted = mazecolor, rounded corners = 3pt] (0.3, 0.15) rectangle (7.45, -2.85);
+  \node[font = \footnotesize\bfseries, anchor = north west] at (0.5, 0) {Maze};
+  \node[font = \scriptsize, text = faded, anchor = north west, text width = 6.8cm]
+    at (0.5, -0.4) {Select the word that continues the
+                    text.\\ (bolding for illustration only).};
+  % Words and distractors from stimuli.tsv row 2 ("she" / "walks", then "may" /
+  % "wall"); the side of the correct word varies from step to step.
+  % Moved down to clear the two-line description above.
+  \begin{scope}[yshift = -0.15cm]
+  \node[continues] at (1.35, -1.375) {\ldots};
+  \draw[screen] (1.7, -1.0) rectangle (4.3, -1.75);
+  \node[mazeword] at (2.4, -1.375) {walks};
+  \node[mazecorrect] at (3.6, -1.375) {she};
+  \draw[nextstep] (2.0, -1.75) -- (3.35, -2.075);
+  \draw[screen] (3.4, -1.7) rectangle (6.0, -2.45);
+  \node[mazecorrect] at (4.1, -2.075) {may};
+  \node[mazeword] at (5.3, -2.075) {wall};
+  \node[continues] at (6.35, -2.075) {\ldots};
+  \end{scope}
+
+  % Top right: SPR moving window at the sentence-1 pronoun and the next word.
+  \draw[tinted = sprcolor, rounded corners = 3pt] (7.65, 0.15) rectangle (14.8, -2.85);
+  \node[font = \footnotesize\bfseries, anchor = north west] at (7.85, 0) {Self-paced reading};
+  \node[font = \scriptsize, text = faded, anchor = north west, text width = 6.8cm]
+    at (7.85, -0.4) {Press space to reveal the next word.};
+  \begin{scope}[yshift = -0.15cm]
+  \node[continues] at (8.55, -1.375) {\ldots};
+  \draw[screen] (8.9, -1.0) rectangle (11.7, -1.75);
+  \node[font = \small] at (10.3, -1.375) {\masked{then} she \masked{may} \masked{cast}};
+  \draw[nextstep] (9.2, -1.75) -- (10.55, -2.075);
+  \draw[screen] (10.6, -1.7) rectangle (13.4, -2.45);
+  \node[font = \small] at (12.0, -2.075) {\masked{then} \masked{she} may \masked{cast}};
+  \node[continues] at (13.75, -2.075) {\ldots};
+  \end{scope}
+
+  % Below both: the three-sentence set with both pronoun slots.
+  \node[stimtext, text width = 14.3cm, anchor = north west] (set) at (0.4, -3.1)
+    {\textcolor{faded}{Example passage:} January 20, 2021, is the start of the next presidential and
+     vice-presidential term in the United States.
+     Because the vice president breaks ties in the US Senate, if there is a
+     50--50 party split in 2021 then \slot{he|she|they} may cast many
+     tie-breaking votes.
+     The vice president holds nuclear launch codes, which will be a great
+     responsibility for \slot{him|her|them} to carry as the second in command
+     for the country.};
+\end{scope}
+
+%% ---------------- Bottom: procedure ----------------
+% The flow (drawn above, in \procedureflow) is top-aligned with the label and
+% centered in the space between the label and the right edge of panel C.
+\node[paneltitle] (procedure-label) at ($(C.south west) + (0.15, -0.3)$)
+  {D. Procedure};
+\coordinate (procedure-right) at (procedure-label.north east -| C.east);
+\node[inner sep = 0pt, anchor = north]
+  at ($(procedure-label.north east)!0.5!(procedure-right)$) {\usebox{\procedureflow}};
+
+\end{tikzpicture}
+\end{document}

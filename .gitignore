@@ -13,3 +13,9 @@ analysis/models/cluster/logs/
 .venv/
 __pycache__/
 .pytest_cache/
+
+# LaTeX / knitr build leftovers
+*.aux
+*.synctex.gz
+manuscript/**/*.log
+manuscript/Rplots.pdf
