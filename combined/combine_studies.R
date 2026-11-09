@@ -15,11 +15,7 @@ read_core <- function(table) {
   paths <- as.vector(outer(studies, rounds, \(s, r) file.path("..", s, "processed", paste0(r, "_", table, ".csv.gz"))))
   missing <- paths[!file.exists(paths)]
   if (length(missing) > 0) stop("Missing processed files: ", toString(missing))
-  spec <- core_columns[[table]]
-  col_types <- do.call(cols_only, map(spec, \(type) switch(type,
-    character = col_character(), integer = col_integer(), double = col_double(), logical = col_logical()
-  )))
-  stacked <- map(paths, \(p) read_csv(p, col_types = col_types)) |> list_rbind()
+  stacked <- map(paths, \(p) read_csv(p, col_types = core_col_types(table))) |> list_rbind()
   n_by_source <- stacked |> count(study, round)
   if (nrow(n_by_source) != length(studies) * length(rounds) || any(n_by_source$n == 0)) {
     stop(table, ": expected rows from every study and round")

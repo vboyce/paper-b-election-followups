@@ -13,7 +13,15 @@
 #
 # Column meanings are documented in DATA.md at the repo root.
 
-library(tidyverse)
+# The tidyverse packages this code uses, loaded individually: the full
+# tidyverse meta-package can't be installed on Engaging, where the analysis
+# code that sources this file runs.
+library(dplyr)
+library(tidyr)
+library(readr)
+library(purrr)
+library(stringr)
+library(tibble)
 
 core_columns <- list(
   sessions = c(
@@ -70,6 +78,17 @@ core_columns <- list(
     recall_response = "character"
   )
 )
+
+# readr column types for a table's core columns. Reading with these, rather
+# than guessing, is faster on the large tables and gives the defined types.
+core_col_types <- function(table) {
+  spec <- core_columns[[table]]
+  if (is.null(spec)) stop("Unknown core table: ", table)
+  do.call(cols_only, map(spec, \(type) switch(type,
+    character = col_character(), integer = col_integer(), double = col_double(), logical = col_logical(),
+    stop("Unknown core column type: ", type)
+  )))
+}
 
 # Allowed values for categorical core columns (NA always allowed).
 core_values <- list(
@@ -147,7 +166,7 @@ cloze_pronoun_patterns <- c(
 # not. Office adjectives ("presidential", "vice-presidential") count
 # anywhere, as possessive pronouns do (decided 2026-10-08). Common
 # misspellings are included: "vic president", "vice- president",
-# "presidental". An office noun used as a title before a candidate's name
+# "presidental", "precident". An office noun used as a title before a candidate's name
 # ("President Trump", "Vice President Pence") is not an office reference;
 # the name is (decided 2026-10-08).
 #
@@ -181,10 +200,10 @@ cloze_reference_patterns <- function(female_names, male_names, other_names, targ
     paste0("(?i)((\\b(the|next|new|newly elected|incoming|us|u\\.s\\.|our|of) |^\\s*)(", nouns, ")\\b",
            before_name, "|", adjective, ")")
   }
-  vice_president_np_re <- office_re("vice?\\s*-?\\s*president|vp", "\\bvice?\\s*-?\\s*presidenti?al\\b")
+  vice_president_np_re <- office_re("vice?\\s*-?\\s*pre[sc]ident|vp", "\\bvice?\\s*-?\\s*pre[sc]identi?al\\b")
   # "the vice president" can't match the noun: "president" must follow the
   # determiner (or the start) directly. The adjective must not follow "vice".
-  president_np_re <- office_re("president|potus", "(?<!vice?[\\s-]{0,3})\\bpresidenti?al\\b")
+  president_np_re <- office_re("pre[sc]ident|potus", "(?<!vice?[\\s-]{0,3})\\bpre[sc]identi?al\\b")
   c(
     cloze_pronoun_patterns,
     female_candidate_name = paste0("(?i)\\b(", female_names, ")\\b"),
