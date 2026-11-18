@@ -32,9 +32,10 @@
 #   pronoun_pair        factor: "he–he", "she–she", "they–they", "he–she", "she–he"
 #   pair_match          factor: "match", "mismatch" (pronoun 2 = pronoun 1 or not)
 #   pronoun_2_c, mismatch_c   added by pronoun_2_rows() for the pronoun-2 models
-#   reading_speed       mean log RT (in-window words) on the critical passage before
-#                       pronoun 1; reading_speed_words: how many words. speed_c (SPR
-#                       models): reading_speed centered within the fitted data
+#   reading_speed       mean log RT (in-window words; Maze: chosen correctly on the first
+#                       try) on the critical passage before pronoun 1; reading_speed_words:
+#                       how many words. speed_c (added by maze_rows / spr_rows):
+#                       reading_speed centered within the fitted data
 #   rt, log_rt          Maze: first-choice time at the pronoun, ms, as recorded.
 #                       SPR: arithmetic mean RT over the four region words, ms
 #   rt_in_window        Maze: rt within the analysis RT window (180-5000 ms by default).
@@ -96,85 +97,42 @@ studies_to_fit <- c("2020", "2024")
 
 # Priors ---------------------------------------------------------------------
 
-# RT outcomes (raw ms, ex-Gaussian). brms's exgaussian(): mu = the mean RT
-# (Gaussian mean + tail mean), sigma = SD of the Gaussian part, beta = mean
-# of the exponential tail. Effects (b) are on mu, in ms.
-# Values chosen 2026-10-07 from all critical-sentence words (in-window; Maze
-# correct on first try). An ex-Gaussian fit gives Maze: mean 1086, Gaussian
-# SD 98, tail mean 484 (per-session tails 231-589, 10th-90th pct); SPR: mean
-# 543, Gaussian SD 55, tail mean 280 (per-session 48-252). RT SD: Maze 521,
-# SPR 377. The intercept, effects and random-effect SDs share one prior SD
-# per task.
-# The tail (beta) varies by condition x round (decided 2026-10-09: with one
-# shared beta, the Maze model means sat far from some observed cell means,
-# e.g. 2024 he-she post: observed ~2300 ms, model ~1730 ms). beta has a log
-# link, so its intercept and effects are on the log scale: intercept
-# normal(log(tail_mean), 0.5) (about the old normal(500, 250) for Maze), and
-# effects normal(0, 1), only mildly regularizing (a condition can scale the
-# tail by up to about 7x). brms's default intercept prior, normal(1.7, 1.3),
-# puts the tail near 5 ms, so beta always gets explicit priors here.
-rt_priors <- function(intercept_mean, prior_sd, tail_mean, sigma_sd) {
+# RT outcomes: lognormal for Maze and SPR (decided 2026-11-06, replacing the
+# ex-Gaussian for Maze and the shifted lognormal for SPR), with the reader's
+# speed as a predictor. mu is the mean of log RT, so effects are on the log
+# scale (0.1 = about 10% slower); sigma is the SD of log RT. Effects in ms
+# come from the model's expected RTs (see round_estimates() in
+# model_summaries.R). A plain lognormal has no floor, so check the fast end
+# with a posterior predictive check; shifted_lognormal() is the alternative.
+# Values from the in-window data (2026-11-09; lm of log RT on speed_c):
+# mean log RT Maze 7.02-7.11, SPR 6.12-6.24; slope on speed_c 0.85-0.96;
+# residual SD Maze 0.41-0.45, SPR 0.23-0.25. Speed explains ~20% of the
+# variance in log Maze RT and ~70% in log SPR region RT.
+lognormal_priors <- function(intercept_mean) {
   c(
-    set_prior(sprintf("normal(%d, %d)", intercept_mean, prior_sd), class = "Intercept"),
-    set_prior(sprintf("normal(0, %d)", prior_sd), class = "b"),
-    set_prior(sprintf("normal(0, %d)", prior_sd), class = "sd"),
+    set_prior(sprintf("normal(%.1f, 0.5)", intercept_mean), class = "Intercept"),
+    set_prior("normal(0, 0.5)", class = "b"),
+    set_prior("normal(1, 0.5)", class = "b", coef = "speed_c"),
+    set_prior("normal(0, 0.5)", class = "sd"),
     set_prior("lkj(1)", class = "cor"),
-    set_prior(sprintf("normal(%.2f, 0.5)", log(tail_mean)), class = "Intercept", dpar = "beta"),
-    set_prior("normal(0, 1)", class = "b", dpar = "beta"),
-    set_prior(sprintf("normal(0, %d)", sigma_sd), class = "sigma")
+    set_prior("normal(0, 0.5)", class = "sigma")
   )
 }
-# At the pronoun itself Maze RTs run higher (2026-10-08 fits: mean 1298-1404,
-# tail 699-782), still within about 1 prior SD; kept the all-word priors on
-# purpose and let the data move the estimates.
-maze_priors <- rt_priors(intercept_mean = 1000, prior_sd = 500, tail_mean = 500, sigma_sd = 200)
-# SPR: shifted lognormal with reading speed as a predictor (decided
-# 2026-10-09; replaces ex-Gaussian on raw ms). Each session reads one
-# critical trial, so between-reader speed is most of the noise: log speed on
-# the passage before pronoun 1 explains ~70% of the variance in log region
-# RT, the conditions ~3%. Speed is multiplicative, so the outcome is on the
-# log scale: mu = log(RT - ndt), effects are log-scale (0.1 = about 10%
-# slower), ndt = the shift (ms). Values from the region RTs (in window,
-# 2026-10-09): RT 202-1066 ms (min to 95th pct), median 452-493;
-# log(RT - 150) intercept 5.74, residual SD 0.34, slope on log speed 1.35.
-spr_priors <- c(
-  set_prior("normal(5.8, 0.5)", class = "Intercept"),
-  set_prior("normal(0, 0.5)", class = "b"),
-  set_prior("normal(1, 0.5)", class = "b", coef = "speed_c"),
-  set_prior("normal(0, 0.5)", class = "sd"),
-  set_prior("lkj(1)", class = "cor"),
-  set_prior("normal(0, 0.5)", class = "sigma"),
-  set_prior("normal(150, 75)", class = "ndt")
-)
+maze_priors <- lognormal_priors(intercept_mean = 7.0)
+spr_priors <- lognormal_priors(intercept_mean = 6.2)
 
-# Starting values for ex-Gaussian RT models, on the scale of the data (ms).
-# With Stan's default random inits (-2 to 2) a chain can start far from the
-# posterior and never reach it, its step size collapsed (2026-10-09 local
-# fits: Maze 2024 chains stuck at intercept ~1 ms; with beta varying by
-# condition, Maze and SPR pronoun_1 2020 chains stuck with beta effects of
-# +-1.3 to 1.8 on the log scale; R-hat 1.6). So the intercepts of mu and beta
-# (log scale) and sigma start at data-scale values, and the beta effects at 0
-# (the same tail in every condition). Every other parameter keeps the default
-# random init, so chains still start at different points.
-# `condition` is the model's condition variable (beta ~ condition * round_c).
-rt_inits <- function(condition) {
-  function(df) {
-    rt_sd <- sd(df$rt)
-    n_beta_effects <- ncol(model.matrix(reformulate(str_c(condition, " * round_c")), df)) - 1
-    list(Intercept = mean(df$rt), sigma = rt_sd / 4,
-         Intercept_beta = log(rt_sd / 2), b_beta = rep(0, n_beta_effects))
-  }
-}
-
-# Starting values for the shifted-lognormal SPR models, for the same reason
-# as rt_inits: ndt at half the fastest RT, the intercept and sigma from
-# log(RT - ndt), and every effect (fixed_effects, without round_c's
-# interactions spelled out, e.g. "pronoun_1 * round_c + speed_c") at 0.
+# Starting values for the lognormal RT models, on the scale of the data. With
+# Stan's default random inits (-2 to 2) a chain can start far from the
+# posterior and never reach it, its step size collapsed (seen 2026-10-09 with
+# the earlier RT families). So the intercept and sigma start at the mean and
+# SD of log RT, and every effect (fixed_effects, without round_c's
+# interactions spelled out, e.g. "pronoun_1 * round_c + speed_c") at 0. The
+# random-effect parameters keep the default random inits, so chains still
+# start at different points.
 lognormal_inits <- function(fixed_effects) {
   function(df) {
-    ndt <- min(df$rt) / 2
     n_effects <- ncol(model.matrix(reformulate(fixed_effects), df)) - 1
-    list(ndt = ndt, Intercept = mean(log(df$rt - ndt)), sigma = sd(log(df$rt - ndt)), b = rep(0, n_effects))
+    list(Intercept = mean(log(df$rt)), sigma = sd(log(df$rt)), b = rep(0, n_effects))
   }
 }
 
@@ -209,16 +167,15 @@ categorical_priors <- function(categories) {
 
 # Row filters (applied before fitting) ----------------------------------------
 
-maze_rows <- function(df) filter(df, rt_in_window, maze_correct)
-# SPR rows also get speed_c: reading_speed centered within the fitted data
-# (one study), so the intercept and condition effects are for an average reader.
-spr_rows <- function(df) {
-  out <- df |>
-    filter(rt_in_window) |>
-    mutate(speed_c = reading_speed - mean(reading_speed))
-  if (anyNA(out$speed_c)) stop("Missing reading_speed for some SPR sessions")
-  out
+# Reading rows also get speed_c: reading_speed centered within the fitted data
+# (one study, after every other row filter), so the intercept and condition
+# effects are for a reader of average (log) speed.
+with_speed_c <- function(df) {
+  if (anyNA(df$reading_speed)) stop("Missing reading_speed for some sessions")
+  mutate(df, speed_c = reading_speed - mean(reading_speed))
 }
+maze_rows <- function(df) with_speed_c(filter(df, rt_in_window, maze_correct))
+spr_rows <- function(df) with_speed_c(filter(df, rt_in_window))
 
 # Pronoun 2 as a 2 x 2 (decided 2026-10-09): he/she second pronoun x
 # match/mismatch, with they-they dropped ("they" only occurs in matching
@@ -240,31 +197,28 @@ model_specs <- list(
   maze_pronoun_1 = list(
     data = "maze_pronoun_1",
     rows = maze_rows,
-    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item), beta ~ pronoun_1 * round_c),
-    family = exgaussian(),
+    formula = bf(rt ~ pronoun_1 * round_c + speed_c + (pronoun_1 * round_c | item)),
+    family = lognormal(),
     prior = maze_priors,
-    init = rt_inits("pronoun_1")
+    init = lognormal_inits("pronoun_1 * round_c + speed_c")
   ),
   # 2 x 2 x 2 without they-they (see pronoun_2_rows). Uncorrelated item
-  # random effects (backed off 2026-10-09): the maximal model had 21
-  # divergent transitions for Maze 2020 (the other three fits were clean);
-  # Maze and SPR, both studies, keep the same structure so they can be
-  # compared. (The earlier 5-level pronoun_pair model also needed this for
-  # Maze: up to 30 divergent transitions, tail ESS 79.)
+  # random effects (backed off 2026-10-09 for the ex-Gaussian Maze model: the
+  # maximal model had 21 divergent transitions for Maze 2020); Maze and SPR,
+  # both studies, keep the same structure so they can be compared.
   maze_pronoun_2 = list(
     data = "maze_pronoun_2",
-    rows = \(df) pronoun_2_rows(maze_rows(df)),
-    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + (pronoun_2_c * mismatch_c * round_c || item),
-                 beta ~ pronoun_2_c * mismatch_c * round_c),
-    family = exgaussian(),
+    rows = \(df) maze_rows(pronoun_2_rows(df)),
+    formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + speed_c + (pronoun_2_c * mismatch_c * round_c || item)),
+    family = lognormal(),
     prior = without_correlations(maze_priors),
-    init = rt_inits("pronoun_2_c * mismatch_c")
+    init = lognormal_inits("pronoun_2_c * mismatch_c * round_c + speed_c")
   ),
   spr_pronoun_1 = list(
     data = "spr_pronoun_1",
     rows = spr_rows,
     formula = bf(rt ~ pronoun_1 * round_c + speed_c + (pronoun_1 * round_c | item)),
-    family = shifted_lognormal(),
+    family = lognormal(),
     prior = spr_priors,
     init = lognormal_inits("pronoun_1 * round_c + speed_c")
   ),
@@ -272,7 +226,7 @@ model_specs <- list(
     data = "spr_pronoun_2",
     rows = \(df) spr_rows(pronoun_2_rows(df)),
     formula = bf(rt ~ pronoun_2_c * mismatch_c * round_c + speed_c + (pronoun_2_c * mismatch_c * round_c || item)),
-    family = shifted_lognormal(),
+    family = lognormal(),
     prior = without_correlations(spr_priors),
     init = lognormal_inits("pronoun_2_c * mismatch_c * round_c + speed_c")
   ),

@@ -132,21 +132,21 @@ Reading tasks only (Maze, SPR, mazerace), counted over the critical
 trial: the context sentence and both critical sentences (the practice item
 is not used).
 
-5. **No critical trial**: a few 2024 reading sessions never completed the
-   critical trial (all already excluded by the original pipeline).
-6. **More than `r params$max_words_too_fast` words too fast** (RT under
-   `r params$rt_min` ms).
-7. **Maze accuracy below `r params$maze_accuracy_min`** (Maze and
+5. **More than `r params$max_words_too_fast` words too fast** (RT under
+   `r params$rt_min` ms). This also removes the few 2024 reading sessions
+   that never completed the critical trial (all already excluded by the
+   original pipeline): with no words, they count as too fast.
+6. **Maze accuracy below `r params$maze_accuracy_min`** (Maze and
    mazerace): proportion of words chosen correctly on the first try.
 
 Cloze only:
 
-8. **Nonsense completion** (`cloze_nonsense`; see `DATA.md`): blank, only
+7. **Nonsense completion** (`cloze_nonsense`; see `DATA.md`): blank, only
    "yes"/"no"/a number, a pasted ID, text copied from the context
    sentence, or a single word that doesn't continue the sentence.
 
 Event expectations: every step above applies to the sliders too,
-including the task-quality steps 5–8. A session that failed its task's
+including the task-quality steps 5–7. A session that failed its task's
 quality check is treated as an inattentive or not-good-faith participant,
 so their slider answers are dropped along with their task data (2020
 sessions failing these checks put far more on "someone else"). In
@@ -154,8 +154,8 @@ addition, sessions with **all sliders at 0** have undefined probabilities
 and are left out of the expectation figures; their task data is kept.
 
 **Bots** have no direct signal: 2020's bot-screening question had the same
-value in every session, and 2024 had none. Steps 6 and 7 are the proxies
-for reading tasks, and step 8 for cloze.
+value in every session, and 2024 had none. Steps 5 and 6 are the proxies
+for reading tasks, and step 7 for cloze.
 
 ```{r default-exclusions}
 # The steps themselves are defined in analysis/analysis_data.R.
@@ -225,7 +225,7 @@ reading-task steps.
 
 ```{r maze-accuracy-hist, fig.height = 3.5}
 sessions |>
-  filter(is_maze, !excl_participant, !step_5_no_critical_trial) |>
+  filter(is_maze, !excl_participant, has_critical_trial) |>
   ggplot(aes(x = maze_accuracy)) +
   geom_histogram(binwidth = .05, boundary = 0) +
   geom_vline(xintercept = params$maze_accuracy_min, linetype = "dashed") +
@@ -245,7 +245,7 @@ sessions that pass the participant-wide steps (1–4).
 
 ```{r rt-window-distribution-data}
 rt_direction_counts <- sessions |>
-  filter(is_reading, !excl_participant, !step_5_no_critical_trial) |>
+  filter(is_reading, !excl_participant, has_critical_trial) |>
   select(study, round, task, session_id, words, too_fast = n_too_fast, too_slow = n_too_slow) |>
   pivot_longer(c(too_fast, too_slow), names_to = "direction", values_to = "n_words") |>
   mutate(direction = recode(direction,
@@ -286,10 +286,10 @@ first-click RTs, and SPR words read in under `r params$rt_min` ms. These
 are much more common post-election. This looks like fast clicking, not a
 processing artefact: errors are equally common for left and right answers,
 and the same pattern holds on the practice item. The repeat-participant
-step removes most of these sessions; steps 6 and 7 remove the near-chance
+step removes most of these sessions; steps 5 and 6 remove the near-chance
 and fast-clicking group that remains. Fast clicking is close to
 all-or-nothing in 2020 Maze, but 2020 SPR has a borderline group with a
-few fast words, which is where the step 6 cutoff matters.
+few fast words, which is where the step 5 cutoff matters.
 
 ## Candidate exclusion criteria: how many each would remove
 
@@ -306,7 +306,7 @@ cloze_only <- function(task, flag) if_else(task == "cloze", flag, NA)
 criteria <- sessions |>
   filter(!step_1_incomplete, !step_2_repeat, !step_3_not_native) |>
   mutate(
-    no_trial = step_5_no_critical_trial,
+    no_trial = !has_critical_trial,
     not_us = step_4_not_us,
     sliders_all_zero = sliders_all_zero,
     comprehension_wrong = reading_only(is_reading, !comprehension_correct),
@@ -316,7 +316,7 @@ criteria <- sessions |>
     any_too_slow = reading_only(is_reading, no_trial | n_too_slow > 0),
     over_2_too_slow = reading_only(is_reading, no_trial | n_too_slow > 2),
     maze_accuracy_low = maze_only(is_maze, no_trial | !coalesce(maze_accuracy >= params$maze_accuracy_min, FALSE)),
-    cloze_nonsense = cloze_only(task, step_8_cloze_nonsense)
+    cloze_nonsense = cloze_only(task, step_7_cloze_nonsense)
   )
 criterion_cols <- c("not_us", "sliders_all_zero", "comprehension_wrong", "any_too_fast", "over_2_too_fast",
                     "over_10pct_too_fast", "any_too_slow", "over_2_too_slow", "maze_accuracy_low",
@@ -633,7 +633,11 @@ original_to_shared <- tribble(
   "2024", "ambiguous NP", "target_office_np",
   "2024", "OTHER", "other"
 )
-cloze_original <- map(c("2020", "2024"), \(s) read_study(s, "cloze") |> mutate(study = s)) |>
+cloze_original_columns <- cols_only(
+  session_id = col_character(), cloze_item = col_integer(), prompt = col_character(), response = col_character(),
+  cloze_code_original = col_character(), cloze_code = col_character()
+)
+cloze_original <- map(c("2020", "2024"), \(s) read_study(s, "cloze", cloze_original_columns) |> mutate(study = s)) |>
   list_rbind() |>
   select(study, session_id, cloze_item, prompt, response, cloze_code_original, cloze_code) |>
   # Blank completions have no original code; both codings agree they are blank.
@@ -902,10 +906,13 @@ recall_by_pronoun <- recall |>
   mutate(round = factor(round, levels = round_levels), study = as.character(study),
          pronoun_pair = factor(paste0(pro1_type, "–", pro2_type), levels = pair_levels))
 stopifnot(!anyNA(recall_by_pronoun$pronoun_pair))
+# Columns a recall plot may be split by, besides study and round (added by
+# the "By political affiliation" and "By participant gender" sections).
+recall_split_columns <- c("party", "participant_gender")
 plot_recall <- function(df, facet, title = NULL) {
   df |>
-    count(study, round, across(any_of("party")), pronoun_pair, recall_response) |>
-    mutate(prop = n / sum(n), .by = c(study, round, any_of("party"), pronoun_pair)) |>
+    count(study, round, across(any_of(recall_split_columns)), pronoun_pair, recall_response) |>
+    mutate(prop = n / sum(n), .by = c(study, round, any_of(recall_split_columns), pronoun_pair)) |>
     mutate(recall_response = factor(recall_response, levels = names(recall_colors))) |>
     ggplot(aes(x = pronoun_pair, y = prop, fill = recall_response)) +
     geom_col() +
@@ -1117,6 +1124,103 @@ ggplot(with_party(filter(region_2, task == "spr")), aes(x = round, y = rt, color
 recall_by_pronoun |>
   with_party() |>
   plot_recall(facet_grid(paste(study, round) ~ party), title = "Recall, by party")
+```
+
+# By participant gender
+
+The same summaries split by self-reported participant gender, in the
+**`r params$main_set`** set. Only women and men are shown; sessions
+answering "Non-binary", "Other" or "Rather not say", or with no answer, are
+left out of this section (counts in the first table), since they are too few
+to summarize per study, round and task.
+
+```{r gender-setup}
+participant_gender_levels <- c(Female = "women", Male = "men")
+participant_gender <- sessions |>
+  filter(gender %in% names(participant_gender_levels)) |>
+  transmute(session_id,
+            participant_gender = factor(participant_gender_levels[gender], levels = participant_gender_levels))
+with_participant_gender <- function(df) {
+  inner_join(df, participant_gender, by = "session_id", relationship = "many-to-one")
+}
+sessions |>
+  filter(session_id %in% kept_sessions) |>
+  mutate(gender = coalesce(gender, "no answer")) |>
+  count(study, gender) |>
+  pivot_wider(names_from = gender, values_from = n, values_fill = 0) |>
+  show_table("Kept sessions per gender answer (only Female and Male are shown below)")
+sessions |>
+  filter(session_id %in% kept_sessions) |>
+  with_participant_gender() |>
+  count(study, task, round, participant_gender) |>
+  pivot_wider(names_from = c(round, participant_gender), values_from = n, values_fill = 0) |>
+  show_table("Kept sessions per task, round and participant gender")
+```
+
+```{r gender-expectations, fig.height = 3.5, fig.width = 9}
+expectation_plot_data |>
+  with_participant_gender() |>
+  ggplot(aes(x = round, y = expect_prob_dem, color = participant_gender, group = participant_gender)) +
+  line_with_errorbars(dodge) +
+  facet_wrap(~panel, nrow = 1) +
+  scale_color_brewer(palette = "Set1") +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = NULL, y = "P(Democratic candidate wins)", color = "Participants",
+       title = "Expected probability that the Democratic candidate wins, by participant gender")
+```
+
+```{r gender-cloze, fig.height = 5, fig.width = 8}
+first_pronouns |>
+  with_participant_gender() |>
+  ggplot(aes(x = round, y = present, color = code, group = code)) +
+  line_with_errorbars(dodge) +
+  facet_grid(study ~ participant_gender) +
+  pronoun_code_scale +
+  labs(x = NULL, y = "Proportion of completions with a target pronoun", color = "First target pronoun",
+       title = "Cloze: first pronoun referring to the target office-holder, by participant gender")
+```
+
+```{r gender-maze, fig.height = 5, fig.width = 8}
+ggplot(with_participant_gender(filter(region_1, task == "maze")),
+       aes(x = round, y = rt, color = pro1_type, group = pro1_type)) +
+  line_with_errorbars(dodge) +
+  facet_grid(study ~ participant_gender, scales = "free_y") +
+  pronoun_scale +
+  log_ms_axis +
+  labs(x = NULL, color = "Pronoun 1", title = "Maze: RT at pronoun 1, by participant gender")
+ggplot(with_participant_gender(filter(region_2, task == "maze")),
+       aes(x = round, y = rt, color = pro2_type, linetype = pair, group = interaction(pro2_type, pair))) +
+  line_with_errorbars(dodge) +
+  facet_grid(study ~ participant_gender, scales = "free_y") +
+  pronoun_scale +
+  log_ms_axis +
+  labs(x = NULL, color = "Pronoun 2", linetype = "Pronoun pair",
+       title = "Maze: RT at pronoun 2, by participant gender")
+```
+
+```{r gender-spr, fig.height = 12, fig.width = 8}
+ggplot(with_participant_gender(filter(region_1, task == "spr")),
+       aes(x = round, y = rt, color = pro1_type, group = pro1_type)) +
+  line_with_errorbars(dodge) +
+  facet_grid(paste(study, word) ~ participant_gender, scales = "free_y") +
+  pronoun_scale +
+  log_ms_axis +
+  labs(x = NULL, color = "Pronoun 1",
+       title = "SPR: RT at pronoun 1 and the next three words, by participant gender")
+ggplot(with_participant_gender(filter(region_2, task == "spr")),
+       aes(x = round, y = rt, color = pro2_type, linetype = pair, group = interaction(pro2_type, pair))) +
+  line_with_errorbars(dodge) +
+  facet_grid(paste(study, word) ~ participant_gender, scales = "free_y") +
+  pronoun_scale +
+  log_ms_axis +
+  labs(x = NULL, color = "Pronoun 2", linetype = "Pronoun pair",
+       title = "SPR: RT at pronoun 2 and the next three words, by participant gender")
+```
+
+```{r gender-recall, fig.height = 8, fig.width = 8}
+recall_by_pronoun |>
+  with_participant_gender() |>
+  plot_recall(facet_grid(paste(study, round) ~ participant_gender), title = "Recall, by participant gender")
 ```
 
 # Robustness: the same summaries in every session set

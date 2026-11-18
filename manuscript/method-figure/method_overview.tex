@@ -1,4 +1,4 @@
-% Method overview figure: the four tasks (top) and the two-task design (bottom).
+% Method overview figure: the two-task design (top) and the four tasks (below).
 % Build:  cd manuscript/method-figure && pdflatex method_overview.tex
 % Example materials are from the 2020 study, vice-president version
 % (2020-madame-vice-president/pre-election-round/pre-election-round-ibex/:
@@ -119,10 +119,21 @@
 
 \begin{tikzpicture}
 
-%% ---------------- Panel A: event expectation ----------------
-\node[panel, tinted = eventcolor, anchor = north west] (A) at (0, 0) {};
-\node[paneltitle] at ($(A.north west) + (0.15, -0.1)$) {A. Event expectation};
-\begin{scope}[shift = {($(A.north west) + (0, -0.6)$)}]
+%% ---------------- Panel A: procedure ----------------
+% The flow (drawn above, in \procedureflow) is top-aligned with the label and
+% centered in the space between the label and the right edge of the panels
+% below (panel D's width, 15.1cm).
+\node[paneltitle] (procedure-label) at (0.15, 0) {A. Procedure};
+\coordinate (procedure-right) at (procedure-label.north east -| 15.1, 0);
+\node[inner sep = 0pt, anchor = north] (procedure-flow)
+  at ($(procedure-label.north east)!0.5!(procedure-right)$) {\usebox{\procedureflow}};
+\coordinate (origin) at (0, 0);
+\coordinate (tasks-top) at ($(origin |- procedure-flow.south) + (0, -0.3)$);
+
+%% ---------------- Panel B: event expectation ----------------
+\node[panel, tinted = eventcolor, anchor = north west] (B) at (tasks-top) {};
+\node[paneltitle] at ($(B.north west) + (0.15, -0.1)$) {B. Event expectation};
+\begin{scope}[shift = {($(B.north west) + (0, -0.6)$)}]
   \draw[screen] (0.25, 0.1) rectangle (7.15, -3.6);
   \node[stimtext, anchor = north west] at (0.4, 0)
     {Who do you think will be the US vice president in February 2021?\\
@@ -134,10 +145,10 @@
     \node[font = \scriptsize, text = faded] at ($(2.6, -3.4) + (\tick * 4.1, 0)$) {\label};
 \end{scope}
 
-%% ---------------- Panel B: production (cloze) ----------------
-\node[panel, tinted = productioncolor, right = 0.3cm of A.north east, anchor = north west] (B) {};
-\node[paneltitle] at ($(B.north west) + (0.15, -0.1)$) {B. Production};
-\begin{scope}[shift = {($(B.north west) + (0, -0.6)$)}]
+%% ---------------- Panel C: production (cloze) ----------------
+\node[panel, tinted = productioncolor, right = 0.3cm of B.north east, anchor = north west] (C) {};
+\node[paneltitle] at ($(C.north west) + (0.15, -0.1)$) {C. Production};
+\begin{scope}[shift = {($(C.north west) + (0, -0.6)$)}]
   \draw[screen] (0.25, 0.1) rectangle (7.15, -3.65);
   % Instruction text from items.js:245 (2020).
   \node[stimtext, anchor = north west] at (0.4, 0)
@@ -153,16 +164,16 @@
     at (0.4, -2.8) {\textit{she will do her best to bridge the gap}};
 \end{scope}
 
-%% ---------------- Panel C: comprehension (Maze or SPR) ----------------
+%% ---------------- Panel D: comprehension (Maze or SPR) ----------------
 % One trial = context + critical sentence i + critical sentence j (i != j),
 % read as one continuous Maze / SPR item, then two yes/no questions
 % (items.js:259-314). The set shown is items 1 + 3 (stimuli.tsv rows 2 and 4),
 % a pairing that appears in the pre-election log.
 \node[panel, anchor = north west, minimum width = 15.1cm, minimum height = 5.45cm]
-  (C) at ($(A.south west) + (0, -0.3)$) {};
-\node[paneltitle] at ($(C.north west) + (0.15, -0.1)$)
-  {C. Comprehension};
-\begin{scope}[shift = {($(C.north west) + (0, -0.75)$)}]
+  (D) at ($(B.south west) + (0, -0.3)$) {};
+\node[paneltitle] at ($(D.north west) + (0.15, -0.1)$)
+  {D. Comprehension};
+\begin{scope}[shift = {($(D.north west) + (0, -0.75)$)}]
   % Top left: Maze display at the sentence-1 pronoun and the next word.
   % The two steps run diagonally, the second screen overlapping the first.
   \draw[tinted = mazecolor, rounded corners = 3pt] (0.3, 0.15) rectangle (7.45, -2.85);
@@ -211,15 +222,6 @@
      responsibility for \slot{him|her|them} to carry as the second in command
      for the country.};
 \end{scope}
-
-%% ---------------- Bottom: procedure ----------------
-% The flow (drawn above, in \procedureflow) is top-aligned with the label and
-% centered in the space between the label and the right edge of panel C.
-\node[paneltitle] (procedure-label) at ($(C.south west) + (0.15, -0.3)$)
-  {D. Procedure};
-\coordinate (procedure-right) at (procedure-label.north east -| C.east);
-\node[inner sep = 0pt, anchor = north]
-  at ($(procedure-label.north east)!0.5!(procedure-right)$) {\usebox{\procedureflow}};
 
 \end{tikzpicture}
 \end{document}

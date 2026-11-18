@@ -40,24 +40,45 @@ with_round_change <- function(draws) {
   bind_rows(draws, change)
 }
 
-# For models with centered (numeric) conditions: each effect before and after
-# the election, from coefficient draws (one column per coefficient, named as
-# in brms without "b_"). An effect's value at pre/post is its coefficient
-# -/+ 0.5 times its interaction with round_c (the Intercept's is round_c).
-effect_draws <- function(coefs, covariates = character(0)) {
-  effects <- setdiff(names(coefs), c(".draw", covariates)) |> discard(\(name) str_detect(name, "round_c"))
+# For models with centered (-/+0.5) conditions: each effect, from the draws of
+# every condition cell (within each draw and round). An effect is the
+# contrast of the cells that its coefficient is under this coding: the
+# Intercept is the mean of the cells, a main effect the mean difference between
+# its two levels, a two-way interaction the difference of the differences, and
+# so on. On the linear-predictor scale this gives the brms coefficients at
+# round_c = -/+0.5; on the response scale (epred), the same contrasts in ms.
+# `cell_values`: one row per cell, its `term` label and centered condition values.
+centered_effect_draws <- function(cells, cell_values) {
+  conditions <- setdiff(names(cell_values), "term")
+  is_full_factorial <- all(unlist(cell_values[conditions]) %in% c(-0.5, 0.5)) &&
+    nrow(distinct(cell_values[conditions])) == 2^length(conditions) && nrow(cell_values) == 2^length(conditions)
+  if (!is_full_factorial) stop("Expected one cell for every combination of -0.5 and 0.5 of: ", str_flatten_comma(conditions))
+
+  effects <- c(list(character(0)), unlist(map(seq_along(conditions), \(size) combn(conditions, size, simplify = FALSE)),
+                                          recursive = FALSE))
   map(effects, \(effect) {
-    round_term <- if (effect == "Intercept") "round_c" else str_c(effect, ":round_c")
-    if (!round_term %in% names(coefs)) stop("No coefficient ", round_term, " for the effect ", effect)
-    tibble(.draw = coefs$.draw, term = effect,
-           pre = coefs[[effect]] - 0.5 * coefs[[round_term]],
-           post = coefs[[effect]] + 0.5 * coefs[[round_term]])
+    signs <- reduce(map(effect, \(condition) 2 * cell_values[[condition]]), `*`, .init = rep(1, nrow(cell_values)))
+    weights <- tibble(term = cell_values$term, weight = signs / 2^(length(conditions) - length(effect)))
+    cells |>
+      inner_join(weights, by = "term", relationship = "many-to-one", unmatched = "error") |>
+      summarise(value = sum(weight * value), .by = c(.draw, round)) |>
+      mutate(term = if (length(effect) == 0) "Intercept" else str_flatten(effect, ":"))
   }) |>
     list_rbind() |>
-    pivot_longer(c(pre, post), names_to = "round", values_to = "value")
+    select(.draw, round, term, value)
 }
 
-round_levels <- c("pre", "post", "post - pre")
+# Each term pooled over the two rounds: the mean of its pre and post values
+# within each draw. On the log scale this is the term's coefficient (with
+# round_c centered); in ms, the mean of the pre and post differences.
+pooled_over_rounds <- function(draws) {
+  draws |>
+    filter(round %in% c("pre", "post")) |>
+    summarise(value = mean(value), .by = c(.draw, any_of(".category"), term)) |>
+    mutate(round = "pre and post")
+}
+
+round_levels <- c("pre", "post", "post - pre", "pre and post")
 
 # Posterior mean and 95% quantile interval for each term x round (x category),
 # with the column names the paper helpers expect (Estimate, lower, upper).
@@ -87,9 +108,9 @@ cell_labels <- function(conditions) {
 
 # From a fitted model ----------------------------------------------------------
 
-# Centered covariates (speed_c: reading speed in the SPR models). Not
-# conditions: predictions hold them at 0 (an average reader) and the
-# before/after estimates leave them out.
+# Centered covariates (speed_c: reading speed in the reading models). Not
+# conditions: cell draws average over the readers' values in the data (see
+# cell_draws()) and the before/after estimates leave them out.
 covariates <- c("speed_c")
 
 # The model's condition variables besides round_c and covariates: one factor
@@ -108,19 +129,29 @@ condition_cells <- function(fit) {
 }
 
 # Population-level draws (item random effects left out) for every condition x
-# round in the data. type = "linpred": the linear predictor (ms for the
-# ex-Gaussian mean, log-odds for logistic models, log-odds vs. the reference
+# round in the data. type = "linpred": the linear predictor (mean log RT for
+# lognormal models, log-odds for logistic models, log-odds vs. the reference
 # category for categorical models); "epred": the expected value of the
 # response (ms, probability, category probabilities).
+# With covariates (reading speed), each cell's draw is the average over the
+# fitted data's readers, each given that cell's conditions. So expected RTs in
+# ms are for the sample of readers, comparable to observed cell means. The
+# covariates are centered within the fitted data, so on the linear-predictor
+# scale this is the same as holding them at 0.
 cell_draws <- function(fit, type = c("linpred", "epred")) {
   type <- match.arg(type)
   if (!setequal(fit$data$round_c, c(-0.5, 0.5))) stop("Expected round_c to be -0.5 (pre) and 0.5 (post)")
   grid <- cross_join(condition_cells(fit), tibble(round_c = c(-0.5, 0.5)))
-  for (covariate in intersect(covariates, names(fit$data))) grid[[covariate]] <- 0
+  model_covariates <- intersect(covariates, names(fit$data))
+  readers <- if (length(model_covariates) == 0) tibble(.rows = 1) else as_tibble(fit$data[model_covariates])
 
   add_draws <- if (type == "linpred") tidybayes::add_linpred_draws else tidybayes::add_epred_draws
-  draws <- add_draws(grid, fit, re_formula = NA, value = "value") |>
-    ungroup() |>
+  draws <- map(seq_len(nrow(grid)), \(cell) {
+    add_draws(cross_join(grid[cell, ], readers), fit, re_formula = NA, value = "value") |>
+      ungroup() |>
+      summarise(value = mean(value), .by = c(.draw, any_of(".category"), term, round_c))
+  }) |>
+    list_rbind() |>
     mutate(round = if_else(round_c == -0.5, "pre", "post"))
   if (".category" %in% names(draws)) draws <- name_categories(draws, fit, type)
   select(draws, .draw, any_of(".category"), round, term, value)
@@ -151,38 +182,30 @@ coef_summary <- function(fit) {
 }
 
 # Estimates and 95% CrIs before and after the election, and the change
-# (post - pre), on the linear-predictor scale. With a factor condition: each
-# condition, and each condition vs. the reference (the first factor level).
-# With centered numeric conditions: each effect (coefficient) of mu.
-round_estimates <- function(fit) {
+# (post - pre). type = "linpred": on the linear-predictor scale (log RT,
+# log-odds); "epred": on the response scale (ms for RT models), averaged over
+# readers' speeds (see cell_draws()). With a factor condition: each condition,
+# and each condition vs. the reference (the first factor level). With
+# centered numeric conditions: each effect (see centered_effect_draws()).
+# Each term pooled over pre and post (see pooled_over_rounds()) comes after
+# all the other rows, so adding it left the earlier rows' numbers unchanged.
+round_estimates <- function(fit, type = c("linpred", "epred")) {
+  type <- match.arg(type)
   conditions <- condition_variables(fit)
+  cells <- cell_draws(fit, type)
   draws <- if (length(conditions) == 0) {
-    cell_draws(fit, "linpred")
+    cells
   } else if (length(conditions) == 1 && is.factor(fit$data[[conditions]])) {
-    cells <- cell_draws(fit, "linpred")
     bind_rows(cells, contrast_draws(cells, reference = levels(fit$data[[conditions]])[1]))
   } else if (all(map_lgl(fit$data[conditions], is.numeric))) {
-    effect_draws(mu_coef_draws(fit), covariates = covariates)
+    centered_effect_draws(cells, condition_cells(fit))
   } else {
     stop("Don't know how to summarise conditions: ", str_flatten_comma(conditions))
   }
-  draws |>
-    with_round_change() |>
-    summarise_estimates()
-}
-
-# Draws of the coefficients for mu (the mean), one column per coefficient,
-# named as in brms without "b_" (leaving out other distributional parameters'
-# coefficients, e.g. b_beta_*).
-mu_coef_draws <- function(fit) {
-  other_dpars <- setdiff(names(brmsterms(fit$formula)$dpars), "mu")
-  draws <- posterior::as_draws_df(fit, variable = "^b_", regex = TRUE) |>
-    as_tibble() |>
-    select(.draw, starts_with("b_"))
-  if (length(other_dpars) > 0) {
-    draws <- select(draws, -matches(str_c("^b_(", str_flatten(other_dpars, "|"), ")_")))
-  }
-  rename_with(draws, \(name) str_remove(name, "^b_"), starts_with("b_"))
+  bind_rows(
+    draws |> with_round_change() |> summarise_estimates(),
+    draws |> pooled_over_rounds() |> summarise_estimates()
+  )
 }
 
 # Plots --------------------------------------------------------------------------
@@ -220,8 +243,7 @@ prediction_data <- function(fit) {
 
 y_axis_label <- function(fit) {
   switch(family(fit)$family,
-         exgaussian = "Mean RT (ms)",
-         shifted_lognormal = "Mean RT (ms)",
+         lognormal = "Mean RT (ms)",
          bernoulli = "Probability",
          categorical = "Probability",
          stop("No y-axis label for family ", family(fit)$family))
@@ -268,56 +290,79 @@ plot_comparison <- function(fits, title = NULL) {
 
 # Saved summaries ----------------------------------------------------------------
 
-# The scale each kind of model's saved estimates are reported on, by the model
-# name's first part. Maze is in ms. SPR (log(RT - shift)) and cloze (log-odds)
-# are exponentiated: ratios for SPR, odds and odds ratios for cloze.
+# A model's kind, the first part of its name: "maze", "spr", "cloze", ...
+model_kind <- function(model) str_extract(model, "^[a-z]+")
+
+# The scale each kind of model's saved estimates are reported on. Every kind's
+# log-scale estimates are exponentiated: exp() of the posterior mean of the
+# log-scale draws. RT models also have estimates in ms (round_estimates_ms).
 summary_scales <- c(
-  maze = "ms (ex-Gaussian mean; beta_ terms are log scale)",
-  spr = "exp(): ratio of RT - shift for effects and changes, ms above the shift for cells",
+  maze = str_c("exp(): ratio for effects and changes, median RT (ms) of an average-speed reader for cells; ",
+               "round_estimates_ms: mean RT and differences in ms, over the sample's readers"),
+  spr = str_c("exp(): ratio for effects and changes, median RT (ms) of an average-speed reader for cells; ",
+              "round_estimates_ms: mean RT and differences in ms, over the sample's readers"),
   cloze = "exp(): odds ratio for effects and changes, odds for cells"
 )
-exponentiated_summaries <- c("spr", "cloze")
+rt_model_kinds <- c("maze", "spr")
 
 # A model's formula, coefficients and round estimates, from the files
 # model_results.Rmd saves in summary/<model>/, so a model's results can be
 # used without loading the fit. `model` is the folder name, e.g.
-# "maze_pronoun_1_2020_main". Both tables have Term, Estimate, lower and upper
+# "maze_pronoun_1_2020_main". The tables have Term, Estimate, lower and upper
 # columns first, so the manuscript's stats() and stats_text() can pick a row
-# by number from either. The round estimates' Term is "<category>, <term>,
+# by number from any of them. The round estimates' Term is "<category>, <term>,
 # <round>", leaving out a category the model doesn't have and the term
-# "overall". Estimates are on `scale` (see summary_scales); exponentiated
-# estimates are exp() of the posterior mean of the log-scale draws.
+# "overall". RT models also have round_estimates_ms, with the same rows in ms.
+# Estimates are on `scale` (see summary_scales).
 read_model_summary <- function(model, summary_dir = here::here("analysis", "models", "summary")) {
   model_dir <- file.path(summary_dir, model)
   if (!dir.exists(model_dir)) {
     stop("No summary folder for '", model, "' in ", summary_dir, ". Models: ",
          str_flatten_comma(list.files(summary_dir)))
   }
-  kind <- str_extract(model, "^[a-z]+")
+  kind <- model_kind(model)
   if (!kind %in% names(summary_scales)) {
     stop("Don't know the scale of '", model, "': its name must start with one of ",
          str_flatten_comma(names(summary_scales)))
   }
-  paths <- file.path(model_dir, c("formula.rds", "coefs.rds", "round_estimates.rds"))
-  names(paths) <- c("formula", "coefs", "round_estimates")
+  tables <- c("formula", "coefs", "round_estimates", if (kind %in% rt_model_kinds) "round_estimates_ms")
+  paths <- set_names(file.path(model_dir, str_c(tables, ".rds")), tables)
   missing <- paths[!file.exists(paths)]
   if (length(missing) > 0) stop("Missing summary files: ", str_flatten_comma(missing))
   summaries <- map(paths, readRDS)
 
-  category_label <- if (".category" %in% names(summaries$round_estimates)) {
-    str_c(summaries$round_estimates$.category, ", ")
-  } else {
-    ""
+  exponentiate <- \(table) mutate(table, across(c(Estimate, lower, upper), exp))
+  summaries$coefs <- exponentiate(summaries$coefs)
+  summaries$round_estimates <- exponentiate(summaries$round_estimates)
+  round_tables <- intersect(c("round_estimates", "round_estimates_ms"), tables)
+  summaries[round_tables] <- map(summaries[round_tables], label_round_terms)
+  c(summaries, scale = summary_scales[[kind]])
+}
+
+# What the supplement reports about a model: its formula, the priors set in
+# model_specs.R (prior.rds), the observations and items it was fitted to
+# (data_size.rds), and its fixed-effect coefficients on the model's own scale
+# (log RT, log-odds), the scale the priors are on, so not exponentiated as in
+# read_model_summary().
+read_model_specification <- function(model, summary_dir = here::here("analysis", "models", "summary")) {
+  model_dir <- file.path(summary_dir, model)
+  if (!dir.exists(model_dir)) {
+    stop("No summary folder for '", model, "' in ", summary_dir, ". Models: ",
+         str_flatten_comma(list.files(summary_dir)))
   }
-  summaries$round_estimates <- summaries$round_estimates |>
+  tables <- c("formula", "prior", "data_size", "coefs")
+  paths <- set_names(file.path(model_dir, str_c(tables, ".rds")), tables)
+  missing <- paths[!file.exists(paths)]
+  if (length(missing) > 0) stop("Missing summary files (re-knit model_results.Rmd): ", str_flatten_comma(missing))
+  map(paths, readRDS)
+}
+
+# Adds the Term column to a table of round estimates (see read_model_summary()).
+label_round_terms <- function(round_estimates) {
+  category_label <- if (".category" %in% names(round_estimates)) str_c(round_estimates$.category, ", ") else ""
+  round_estimates |>
     mutate(Term = str_c(category_label, if_else(term == "overall", "", str_c(term, ", ")), round)) |>
     relocate(Term, Estimate, lower, upper)
-  if (kind %in% exponentiated_summaries) {
-    exponentiate <- \(table) mutate(table, across(c(Estimate, lower, upper), exp))
-    summaries$coefs <- exponentiate(summaries$coefs)
-    summaries$round_estimates <- exponentiate(summaries$round_estimates)
-  }
-  c(summaries, scale = summary_scales[[kind]])
 }
 
 # Prints read_model_summary()'s tables with row numbers, to look up the row
@@ -334,5 +379,9 @@ print_model_summary <- function(model, summary_dir = here::here("analysis", "mod
   print(for_printing(summaries$coefs))
   cat("\nEstimates before and after the election:\n")
   print(for_printing(summaries$round_estimates))
+  if (!is.null(summaries$round_estimates_ms)) {
+    cat("\nEstimates before and after the election, in ms:\n")
+    print(for_printing(summaries$round_estimates_ms))
+  }
   invisible(summaries)
 }

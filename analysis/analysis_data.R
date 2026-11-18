@@ -105,7 +105,7 @@ load_analysis_data <- function(settings = default_analysis_settings) {
   accuracy_check <- inner_join(select(sessions, session_id, maze_accuracy), session_quality, by = "session_id")
   stopifnot(isTRUE(all.equal(accuracy_check$maze_accuracy, accuracy_check$maze_accuracy_recomputed)))
   session_quality <- select(session_quality, -maze_accuracy_recomputed)
-  has_critical_trial <- unique(critical_words$session_id)
+  sessions_with_critical_trial <- unique(critical_words$session_id)
   # For the strict_timing set: any critical-trial word outside the window
   # (missing RTs count as outside).
   outside_window_sessions <- critical_words |>
@@ -137,12 +137,15 @@ load_analysis_data <- function(settings = default_analysis_settings) {
       step_2_repeat = repeat_participant,
       step_3_not_native = !coalesce(native_english, FALSE),
       step_4_not_us = !coalesce(us_citizen, FALSE) | !coalesce(us_resident, FALSE),
-      step_5_no_critical_trial = is_reading & !session_id %in% has_critical_trial,
-      step_6_too_fast = is_reading & coalesce(n_too_fast > settings$max_words_too_fast, TRUE),
-      step_7_maze_accuracy = is_maze & !coalesce(maze_accuracy >= settings$maze_accuracy_min, FALSE),
-      step_8_cloze_nonsense = task == "cloze" & session_id %in% filter(cloze, cloze_nonsense)$session_id
+      has_critical_trial = session_id %in% sessions_with_critical_trial,
+      step_5_too_fast = is_reading & coalesce(n_too_fast > settings$max_words_too_fast, TRUE),
+      step_6_maze_accuracy = is_maze & !coalesce(maze_accuracy >= settings$maze_accuracy_min, FALSE),
+      step_7_cloze_nonsense = task == "cloze" & session_id %in% filter(cloze, cloze_nonsense)$session_id
     )
-  # Every cloze session has exactly one completion, so step 8 can't miss one.
+  # No separate step for reading sessions without a critical trial: they have
+  # no words, so step 5 (too fast) removes them.
+  stopifnot(filter(sessions, is_reading, !has_critical_trial)$step_5_too_fast)
+  # Every cloze session has exactly one completion, so step 7 can't miss one.
   stopifnot(
     setequal(filter(sessions, task == "cloze")$session_id, cloze$session_id),
     !anyDuplicated(cloze$session_id)
@@ -165,7 +168,7 @@ load_analysis_data <- function(settings = default_analysis_settings) {
       excl_participant_without_us = if_any(all_of(setdiff(participant_steps, "step_4_not_us"))),
       excl_main = if_any(all_of(step_cols)),
       excl_main_without_us = if_any(all_of(setdiff(step_cols, "step_4_not_us"))),
-      excl_main_without_nonsense = if_any(all_of(setdiff(step_cols, "step_8_cloze_nonsense"))),
+      excl_main_without_nonsense = if_any(all_of(setdiff(step_cols, "step_7_cloze_nonsense"))),
       has_target_pronoun = session_id %in% filter(cloze, first_coref_pronoun != "none")$session_id,
       sliders_all_zero = is.na(expect_prob_dem),
       comprehension_correct = comprehension_n > 0 & comprehension_n_correct == comprehension_n,
@@ -183,7 +186,7 @@ load_analysis_data <- function(settings = default_analysis_settings) {
     no_us_exclusion = filter(sessions, !excl_main_without_us),
     # Main, plus cloze sessions dropped only as nonsense whose completion has
     # a pronoun referring to the office-holder (robustness, decided 2026-10-08).
-    all_pronoun_clozes = filter(sessions, !excl_main_without_nonsense, !step_8_cloze_nonsense | has_target_pronoun),
+    all_pronoun_clozes = filter(sessions, !excl_main_without_nonsense, !step_7_cloze_nonsense | has_target_pronoun),
     task_first = filter(sessions, !excl_main, task_order == "task_first"),
     original = filter(sessions, !excl_task_original)
   ) |>

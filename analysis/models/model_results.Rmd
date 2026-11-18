@@ -11,18 +11,21 @@ of the model's predictions, estimates before and after the election with the
 change (post - pre), the coefficients, and the brms summary (click to expand).
 The first section puts Maze and SPR side by side.
 
-Estimates are on the linear-predictor scale: ms for Maze (the ex-Gaussian
-mean); log scale for SPR (shifted lognormal, log(RT - shift), so 0.1 is
-about 10% slower; reading speed is a predictor, and estimates are for an
-average reader); log-odds for the cloze models (for `cloze_multinomial`,
-log-odds of each category vs. *he*). For pronoun 1 (a factor, *he* = reference),
-estimates are per condition and per condition vs. *he*; "post - pre" for a
-contrast is its `round_c` interaction. For pronoun 2 (*they–they* dropped;
-`pronoun_2_c`: *she* = +0.5, *he* = -0.5; `mismatch_c`: mismatch = +0.5,
-match = -0.5), estimates are per effect, averaged over the other factor;
-"post - pre" is the effect's interaction with `round_c`. All are
+Maze and SPR models are lognormal, with the reader's speed (`speed_c`, mean
+log RT on the passage before pronoun 1, centered) as a predictor. Their
+estimates are given twice: on the log scale (the linear predictor; 0.1 is
+about 10% slower) and in ms (the model's expected RT, averaged over the
+sample's readers' speeds, and differences between those). Cloze estimates are
+log-odds (for `cloze_multinomial`, log-odds of each category vs. *he*). For
+pronoun 1 (a factor, *he* = reference), estimates are per condition and per
+condition vs. *he*; on the log scale, "post - pre" for a contrast is its
+`round_c` interaction. For pronoun 2 (*they–they* dropped; `pronoun_2_c`:
+*she* = +0.5, *he* = -0.5; `mismatch_c`: mismatch = +0.5, match = -0.5),
+estimates are per effect, averaged over the other factor (the Intercept is the
+mean of the four cells); "post - pre" is the change in the effect. All are
 population-level (item random effects left out); intervals are 95% quantile
-intervals.
+intervals. Plots show the expected RTs in ms, with observed cell means as
+crosses.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
@@ -43,14 +46,28 @@ read_fit <- function(label) read_rds(here(mod_loc, str_c(label, "_main.rds")))
 
 ```{r save-summaries}
 # One folder per model in analysis/models/summary/<model>/: coefs.rds (Term,
-# Estimate, lower, upper), round_estimates.rds and formula.rds.
+# Estimate, lower, upper), round_estimates.rds and formula.rds; for RT models
+# also round_estimates_ms.rds. Read them with read_model_summary(). For the
+# supplement's model specifications, also prior.rds (the priors set in
+# model_specs.R; brms's defaults left out) and data_size.rds (observations and
+# items fitted); read them with read_model_specification().
 do_model <- function(file) {
   fit <- read_rds(here(mod_loc, file))
-  out_dir <- here(summary_loc, str_remove(file, "\\.rds$"))
+  model <- str_remove(file, "\\.rds$")
+  out_dir <- here(summary_loc, model)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   coef_summary(fit) |> write_rds(here(out_dir, "coefs.rds"))
-  round_estimates(fit) |> write_rds(here(out_dir, "round_estimates.rds"))
+  round_estimates(fit, "linpred") |> write_rds(here(out_dir, "round_estimates.rds"))
+  if (model_kind(model) %in% rt_model_kinds) {
+    round_estimates(fit, "epred") |> write_rds(here(out_dir, "round_estimates_ms.rds"))
+  }
   fit$formula |> write_rds(here(out_dir, "formula.rds"))
+  as_tibble(fit$prior) |>
+    filter(source == "user") |>
+    select(prior, class, coef, dpar) |>
+    write_rds(here(out_dir, "prior.rds"))
+  if (length(ngrps(fit)) != 1) stop(model, ": expected one grouping factor (item), got ", str_flatten_comma(names(ngrps(fit))))
+  tibble(observations = nobs(fit), items = ngrps(fit)[[1]]) |> write_rds(here(out_dir, "data_size.rds"))
 }
 
 walk(fit_files, do_model)
@@ -59,18 +76,14 @@ walk(fit_files, do_model)
 # Maze vs. SPR
 
 The same design for each task, side by side (each panel has its own y axis:
-SPR region RTs are about half of Maze RTs). Plots are in ms for both (SPR at
-average reading speed). The tables put the two tasks' estimates next to each
-other: posterior mean [95% CrI], in ms for Maze and on the log scale for SPR.
+SPR region RTs are about half of Maze RTs). The tables put the two tasks'
+estimates in ms next to each other: posterior mean [95% CrI].
 
 ```{r compare-tasks, results = "asis", fig.width = 10, fig.height = 4}
-# Whole ms for ex-Gaussian (Maze) estimates; log-scale (SPR) ones need decimals.
-format_estimate <- function(fit) {
-  digits <- if (family(fit)$family == "exgaussian") 0 else 3
-  number <- \(x) formatC(x, format = "f", digits = digits)
-  round_estimates(fit) |>
-    transmute(across(any_of(".category")), term, round,
-              value = str_c(number(Estimate), " [", number(lower), ", ", number(upper), "]"))
+format_estimate_ms <- function(fit) {
+  number <- \(x) formatC(x, format = "f", digits = 0)
+  round_estimates(fit, "epred") |>
+    transmute(term, round, value = str_c(number(Estimate), " [", number(lower), ", ", number(upper), "]"))
 }
 
 compare_tasks <- function(spec, study) {
@@ -78,7 +91,7 @@ compare_tasks <- function(spec, study) {
   cat("\n\n## ", spec, " ", study, "\n\n", sep = "")
   fits <- map(labels, read_fit)
   print(plot_comparison(fits, title = str_c(spec, ", ", study)))
-  estimates <- map(fits, format_estimate) |>
+  estimates <- map(fits, format_estimate_ms) |>
     list_rbind(names_to = "task") |>
     pivot_wider(names_from = task, values_from = value)
   cat("\n\n")
@@ -97,7 +110,11 @@ show_model <- function(file) {
   print(plot_predictions(fit, title = label))
 
   cat("\n\n**Before and after the election**\n")
-  print(kable(round_estimates(fit), digits = 2))
+  print(kable(round_estimates(fit, "linpred"), digits = 2))
+  if (model_kind(label) %in% rt_model_kinds) {
+    cat("\n\n**Before and after the election, in ms**\n")
+    print(kable(round_estimates(fit, "epred"), digits = 0))
+  }
 
   cat("\n\n**Coefficients**\n")
   print(kable(coef_summary(fit), digits = 2))

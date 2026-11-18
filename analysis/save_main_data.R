@@ -10,9 +10,11 @@
 # after, one row per word, with the session's reading speed on the log and
 # ms scales), recall and expectations, each restricted to the main
 # set without mazerace sessions, plus settings (the RT window and other
-# thresholds the exclusions used).
+# thresholds the exclusions used) and exclusion_counts (sessions removed at
+# each exclusion step, without mazerace).
 
 library(dplyr)
+library(tidyr)
 library(readr)
 library(purrr)
 library(here)
@@ -67,6 +69,38 @@ main_data <- list(
   expectations = filter(expectations, session_id %in% main_expectation_sessions)
 )
 
+# Exclusion counts for the supplement: for each study x round x task, the
+# sessions removed at each exclusion step, each session counted at the first
+# step that removes it (as in descriptives.Rmd), then the main sessions
+# whose sliders were all 0 (kept for the task, dropped from expectations).
+# Counts only, so no rows of excluded sessions are saved.
+paper_sessions <- filter(d$sessions, task != "mazerace")
+first_step_counts <- paper_sessions |>
+  select(study, round, task, session_id, all_of(d$step_cols)) |>
+  pivot_longer(all_of(d$step_cols), names_to = "step", values_to = "flag") |>
+  filter(flag) |>
+  slice_min(step, by = session_id) |>
+  count(study, round, task, step)
+exclusion_counts <- paper_sessions |>
+  count(study, round, task, name = "all_sessions") |>
+  cross_join(tibble(step = d$step_cols)) |>
+  left_join(first_step_counts, by = c("study", "round", "task", "step"), relationship = "one-to-one") |>
+  mutate(n = coalesce(n, 0L)) |>
+  pivot_wider(names_from = step, values_from = n) |>
+  left_join(count(filter(paper_sessions, session_id %in% main_sessions), study, round, task, name = "kept"),
+            by = c("study", "round", "task"), relationship = "one-to-one") |>
+  left_join(count(filter(paper_sessions, session_id %in% main_expectation_sessions), study, round, task,
+                  name = "kept_expectations"),
+            by = c("study", "round", "task"), relationship = "one-to-one") |>
+  mutate(sliders_all_zero = kept - kept_expectations)
+stopifnot(
+  !anyNA(exclusion_counts),
+  all(exclusion_counts$all_sessions - rowSums(select(exclusion_counts, all_of(d$step_cols))) == exclusion_counts$kept),
+  sum(exclusion_counts$kept) == length(main_sessions),
+  sum(exclusion_counts$kept_expectations) == length(main_expectation_sessions)
+)
+main_data$exclusion_counts <- exclusion_counts
+
 stopifnot(
   nrow(main_data$sessions) == length(main_sessions),
   setequal(main_data$sessions$session_id, main_sessions),
@@ -86,6 +120,7 @@ out_dir <- here("analysis", "main_data")
 dir.create(out_dir, showWarnings = FALSE)
 iwalk(main_data, \(df, table) {
   saveRDS(df, file.path(out_dir, paste0(table, ".rds")))
-  message(table, ".rds: ", nrow(df), " rows, ", n_distinct(df$session_id), " sessions")
+  sessions_note <- if ("session_id" %in% names(df)) str_c(", ", n_distinct(df$session_id), " sessions") else ""
+  message(table, ".rds: ", nrow(df), " rows", sessions_note)
 })
 saveRDS(d$settings, file.path(out_dir, "settings.rds"))
