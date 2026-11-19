@@ -1,0 +1,382 @@
+---
+title: "Supplementary materials: TODO"
+output:
+  pdf_document:
+    fig_caption: yes
+header-includes:
+  - \usepackage{float}
+---
+
+```{r ms-code, include = FALSE}
+library(here)
+# Everything the manuscript defines (data, colours, panel functions, model
+# summaries) comes from running the manuscript's own code, so the figures
+# here are drawn exactly as in the manuscript. purl runs in a separate R
+# process: calling it inside this knit would reset this document's knitr state.
+ms_code <- tempfile(fileext = ".R")
+xfun::Rscript_call(knitr::purl, list(
+  input = here("manuscript", "election_gender_pro_ms.Rmd"),
+  output = ms_code, documentation = 0, quiet = TRUE
+))
+if (!file.exists(ms_code)) stop("purl did not write the manuscript's code to ", ms_code)
+source(ms_code, local = knitr::knit_global())
+
+# Set after sourcing: the manuscript's setup chunk sets its own chunk options
+# (fig.path = "figs/"), which would otherwise apply here too.
+knitr::opts_chunk$set(
+  fig.width = 6, fig.height = 6, fig.crop = FALSE,
+  fig.pos = "H", fig.path = "figs-supplement/",
+  echo = FALSE, warning = FALSE, message = FALSE
+)
+```
+
+# Participant exclusions
+
+```{r exclusions-setup}
+# Sessions removed at each step (counted at the first step that removes
+# them), saved by analysis/save_main_data.R. Steps are defined in
+# analysis/analysis_data.R; each applies only to some tasks.
+exclusion_counts <- read_rds(here(data_loc, "exclusion_counts.rds"))
+all_tasks <- c("cloze", "maze", "spr")
+reading_tasks <- c("maze", "spr")
+exclusion_rows <- tribble(
+  ~row,                       ~label,                                                   ~tasks,
+  "all_sessions",             "Sessions",                                               all_tasks,
+  "step_1_incomplete",        "Incomplete",                                             all_tasks,
+  "step_2_repeat",            "Repeat participant",                                     all_tasks,
+  "step_3_not_native",        "Not a native English speaker",                           all_tasks,
+  "step_4_not_us",            "Not a US citizen and resident",                          all_tasks,
+  "step_5_too_fast",          str_glue("More than {settings$max_words_too_fast} words under {settings$rt_min} ms"),
+                                                                                        reading_tasks,
+  "step_6_maze_accuracy",     str_glue("Maze accuracy below {settings$maze_accuracy_min * 100}%"),
+                                                                                        "maze",
+  "step_7_cloze_nonsense",    "Nonsense completion",                                    "cloze",
+  "kept",                     "Analysed",                                               all_tasks,
+  "analysed_pronoun_1",       "In pronoun 1 models",                                    all_tasks,
+  "analysed_pronoun_2",       "In pronoun 2 models",                                    reading_tasks,
+  "sliders_all_zero",         "Event expectations: all sliders at 0",                   all_tasks,
+  "kept_expectations",        "Analysed (event expectations)",                          all_tasks
+)
+count_columns <- setdiff(names(exclusion_counts), c("study", "round", "task"))
+
+# Analysed sessions that also have a measure in the models, from the
+# manuscript's plotting data, which applies the models' row filters (see
+# model_specs.R). Cloze: a pronoun co-referring with the office-holder. Maze:
+# the pronoun chosen correctly on the first try, with its RT in the window.
+# SPR: all four region words in the window. Pronoun 2 drops they-they pairs, as
+# the models do. Checked against the fitted models' sizes in the model section.
+model_counts <- bind_rows(
+  filter(cloze, first_coref_pronoun != "none") |> mutate(task = "cloze", row = "analysed_pronoun_1"),
+  maze |> mutate(task = "maze", row = "analysed_pronoun_1"),
+  spr_region |> mutate(task = "spr", row = "analysed_pronoun_1"),
+  filter(maze_pronoun_2, pro2_type != "they") |> mutate(task = "maze", row = "analysed_pronoun_2"),
+  filter(spr_region_pronoun_2, pro2_type != "they") |> mutate(task = "spr", row = "analysed_pronoun_2")
+) |>
+  mutate(round = as.character(round))
+stopifnot(!anyDuplicated(select(model_counts, session_id, row)))
+model_counts <- model_counts |>
+  count(study, round, task, row) |>
+  complete(nesting(study, round), task = all_tasks, row = c("analysed_pronoun_1", "analysed_pronoun_2"),
+           fill = list(n = 0L))
+stopifnot(setequal(exclusion_rows$row, c(count_columns, unique(model_counts$row))),
+          setequal(exclusion_counts$task, all_tasks))
+
+exclusion_counts_long <- exclusion_counts |>
+  pivot_longer(all_of(count_columns), names_to = "row", values_to = "n") |>
+  mutate(round = as.character(round)) |>
+  bind_rows(model_counts) |>
+  inner_join(exclusion_rows, by = "row", relationship = "many-to-one") |>
+  mutate(applies = map2_lgl(task, tasks, \(task, tasks) task %in% tasks))
+# A step that doesn't apply to a task can't have removed any of its sessions.
+stopifnot(all(filter(exclusion_counts_long, !applies)$n == 0))
+
+exclusion_table <- function(year) {
+  exclusion_counts_long |>
+    filter(study == year) |>
+    mutate(cell = if_else(applies, as.character(n), "--"),
+           row = factor(row, levels = exclusion_rows$row),
+           column = str_c(task, "_", round)) |>
+    select(row, label, column, cell) |>
+    pivot_wider(names_from = column, values_from = cell) |>
+    arrange(row) |>
+    select(label, cloze_pre, cloze_post, maze_pre, maze_post, spr_pre, spr_post) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrr", caption = str_glue("TODO ({year})"),
+        col.names = c("", rep(c("Pre", "Post"), 3))) |>
+    add_header_above(c(" " = 1, "Cloze" = 2, "Maze" = 2, "SPR" = 2)) |>
+    row_spec(c(1, 9, 12), hline_after = TRUE) |>
+    footnote(general = str_c(
+      "In pronoun 1 models: cloze, completions whose first pronoun co-refers with the office-holder; ",
+      "Maze, the pronoun chosen correctly on the first try, RT ", settings$rt_min, "--", settings$rt_max, " ms; ",
+      "SPR, all four words of the pronoun region in that window. ",
+      "Pronoun 2 models: the same, without they--they pairs."
+    ), threeparttable = TRUE) |>
+    kable_styling(latex_options = "HOLD_position")
+}
+```
+
+```{r exclusions-2020}
+exclusion_table("2020")
+```
+
+```{r exclusions-2024}
+exclusion_table("2024")
+```
+
+# Items
+
+```{r items-setup}
+# Each Maze/SPR critical trial was the context sentence followed by two
+# different item sentences; each cloze prompt was the context sentence and
+# one item sentence up to its (first) pronoun. Read from each study's raw
+# stimulus files.
+
+# 2020: one row per item, the pronoun slot written "he|she|they" (or
+# "his|her|their", "him|her|them").
+stimuli_2020 <- read_tsv(here("2020", "raw", "stimuli.tsv"), show_col_types = FALSE, name_repair = "unique_quiet")
+pronoun_slot_2020 <- "[a-z]+\\|[a-z]+\\|[a-z]+"
+stopifnot(nrow(stimuli_2020) == 12, n_distinct(stimuli_2020$Context) == 1,
+          all(str_count(stimuli_2020$Sentence, pronoun_slot_2020) == 1))
+context_2020 <- unique(stimuli_2020$Context)
+items_2020 <- stimuli_2020 |>
+  transmute(item = row_number(), sentence = str_replace_all(Sentence, fixed("|"), "/"))
+
+# 2024: one row per item x pronoun. The versions differ in the pronoun and,
+# for "they", sometimes in the verb's agreement ("takes"/"take"); each
+# differing word is written as its versions (he, she, they order, repeats
+# dropped).
+stimuli_2024 <- read_csv(here("2024", "raw", "exported_maze_stim.csv"), show_col_types = FALSE)
+context_2024 <- filter(stimuli_2024, item == "start")$sentence
+stopifnot(length(context_2024) == 1)
+merge_pronoun_versions <- function(he, she, they) {
+  words <- map(list(he, she, they), \(sentence) str_split_1(sentence, " "))
+  if (n_distinct(lengths(words)) != 1) stop("Pronoun versions differ in length: ", he)
+  differs <- words[[1]] != words[[2]] | words[[1]] != words[[3]]
+  if (!any(differs)) stop("Pronoun versions are identical: ", he)
+  merged <- words[[1]]
+  merged[differs] <- pmap_chr(list(words[[1]][differs], words[[2]][differs], words[[3]][differs]),
+                              \(...) str_flatten(unique(c(...)), "/"))
+  str_flatten(merged, " ")
+}
+items_2024 <- stimuli_2024 |>
+  filter(item != "start") |>
+  pivot_wider(id_cols = item, names_from = type, values_from = sentence) |>
+  mutate(item = as.integer(item),
+         sentence = pmap_chr(list(he, she, they), merge_pronoun_versions)) |>
+  arrange(item)
+stopifnot(nrow(items_2024) == 10, !anyNA(items_2024))
+
+# The 2024 cloze prompts are their own file; check they are the context and
+# the item's sentence up to its pronoun, as stated above.
+pronoun_forms <- "\\b(he|she|they|his|her|their|him|them)\\b"
+cloze_prompts_2024 <- read_csv(here("2024", "raw", "exported_cloze_stim.csv"), show_col_types = FALSE,
+                               col_types = cols(item = col_integer(), partial = col_character()))
+expected_prompts_2024 <- items_2024 |>
+  # Trimmed: read_csv trims the prompts' trailing space.
+  transmute(item, expected = str_trim(str_c(context_2024, " ", str_split_i(he, pronoun_forms, 1))))
+prompt_check <- inner_join(cloze_prompts_2024, expected_prompts_2024, by = "item", relationship = "one-to-one")
+stopifnot(nrow(prompt_check) == nrow(items_2024), all(prompt_check$partial == prompt_check$expected))
+
+# The context sentence is the table's first row, above the numbered items.
+item_table <- function(items, year, context) {
+  items |>
+    transmute(item = as.character(item), sentence) |>
+    add_row(item = "Context", sentence = context, .before = 1) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE, col.names = c("Item", "Sentence"),
+        caption = str_glue("TODO ({year})")) |>
+    column_spec(2, width = "5.4in") |>
+    row_spec(1, hline_after = TRUE) |>
+    kable_styling(latex_options = "repeat_header")
+}
+```
+
+```{r items-2020}
+item_table(items_2020, "2020", context_2020)
+```
+
+```{r items-2024}
+item_table(items_2024, "2024", context_2024)
+```
+
+
+Maze items were all preceded by a Maze practice consisting of "This sentence is for practice. Here is another practice item. Now the actual task will begin." which participants read in the Maze paradigm. SPR items were preceding by "Press space in order to reveal the next word." presented in the SPR paradigm, followed by the comprehension question "Did the sentence you just read contain the word `reveal`?". 
+# Supplemental results
+
+```{r overview-split-setup}
+# The overview figure with two groups of participants in each panel (see
+# participant_group_mapping() in the manuscript). Participant gender: women and men only
+# (non-binary, other, rather not say and missing answers are left out: too
+# few to plot). Preferred outcome: the party whose candidate the participant
+# wanted to win (2020: Biden / Harris vs. Trump / Pence; 2024: Harris vs.
+# Trump); "I don't care", "I'd rather not say" and missing answers are left out.
+stopifnot(all(c("Female", "Male") %in% sessions$gender))
+gender_groups <- sessions |>
+  filter(gender %in% c("Female", "Male")) |>
+  transmute(session_id, participants = factor(if_else(gender == "Female", "women", "men"),
+                                              levels = c("women", "men")))
+democratic_candidates <- c("Joe Biden", "Kamala Harris")
+republican_candidates <- c("Donald Trump", "Mike Pence")
+stopifnot(all(c(democratic_candidates, republican_candidates) %in% sessions$election_pref))
+preference_groups <- sessions |>
+  filter(election_pref %in% c(democratic_candidates, republican_candidates)) |>
+  transmute(session_id,
+            participants = factor(if_else(election_pref %in% democratic_candidates, "prefer Democrat", "prefer Republican"),
+                                  levels = c("prefer Democrat", "prefer Republican")))
+split_overview <- function(session_groups) {
+  overview_figure(panels_for_study("2020", session_groups), panels_for_study("2024", session_groups))
+}
+```
+
+```{r overview-by-gender, fig.width=6.5, fig.height=5.8, out.width="100%", fig.align="center", fig.cap="TODO"}
+split_overview(gender_groups)
+```
+
+```{r overview-by-preference, fig.width=6.5, fig.height=5.8, out.width="100%", fig.align="center", fig.cap="TODO"}
+split_overview(preference_groups)
+```
+
+```{r spr-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="TODO"}
+# The SPR version of the manuscript's Maze pronoun 1 vs. pronoun 2 figure.
+# Wider than the overview figure's SPR range: the pronoun-2 intervals reach
+# about -145 and +115 ms (bootstrapped, so they shift a little between knits).
+pronouns_1_2_figure(plot_spr, spr_region, spr_region_pronoun_2, "rel_rt", "residual RT (ms)",
+                    y_limits = c(-175, 150))
+```
+
+# Model specifications
+
+```{r model-spec-setup}
+# Each model's formula, priors, data size and fixed effects, from the files
+# model_results.Rmd saves (read_model_specification(), sourced with the
+# manuscript's code). Both years are fitted with the same formula and priors;
+# checked here, so each is shown once.
+spec_years <- c("2020", "2024")
+read_both_years <- function(model) {
+  map(set_names(spec_years), \(year) read_model_specification(str_c(model, "_", year, "_main")))
+}
+specified_models <- c("cloze_multinomial", "maze_pronoun_1", "maze_pronoun_2", "spr_pronoun_1", "spr_pronoun_2")
+specifications <- map(set_names(specified_models), read_both_years)
+
+formula_text <- function(specification) {
+  str_c(deparse1(specification$formula$formula), "\nfamily: ", specification$formula$family$family)
+}
+iwalk(specifications, \(by_year, model) {
+  if (formula_text(by_year[["2020"]]) != formula_text(by_year[["2024"]])) stop(model, ": the years' formulas differ")
+  if (!identical(by_year[["2020"]]$prior, by_year[["2024"]]$prior)) stop(model, ": the years' priors differ")
+})
+
+# The fitted models' sizes must be the "In pronoun 1/2 models" counts of the
+# exclusion tables; if not, the fits are out of date with the data.
+model_count_rows <- tribble(
+  ~model,              ~task,   ~row,
+  "cloze_multinomial", "cloze", "analysed_pronoun_1",
+  "maze_pronoun_1",    "maze",  "analysed_pronoun_1",
+  "maze_pronoun_2",    "maze",  "analysed_pronoun_2",
+  "spr_pronoun_1",     "spr",   "analysed_pronoun_1",
+  "spr_pronoun_2",     "spr",   "analysed_pronoun_2"
+)
+size_check <- model_count_rows |>
+  cross_join(tibble(study = spec_years)) |>
+  mutate(fitted = map2_int(model, study, \(model, year) specifications[[model]][[year]]$data_size$observations)) |>
+  inner_join(summarise(model_counts, counted = sum(n), .by = c(study, task, row)),
+             by = c("study", "task", "row"), relationship = "one-to-one", unmatched = c("error", "drop"))
+if (any(size_check$fitted != size_check$counted)) {
+  print(filter(size_check, fitted != counted))
+  stop("Fitted models' sizes differ from the counts in the exclusion tables; refit (fit_model.R)")
+}
+
+prior_parameter_order <- c("Intercept", "Fixed effects", "speed_c", "Item random-effect SDs",
+                           "Item random-effect correlations", "sigma (SD of log RT)")
+prior_table <- function(model, label) {
+  priors <- specifications[[model]][["2020"]]$prior |>
+    mutate(parameter = case_when(
+      class == "Intercept" ~ "Intercept",
+      class == "b" & coef == "" ~ "Fixed effects",
+      class == "b" ~ coef,
+      class == "sd" ~ "Item random-effect SDs",
+      class %in% c("cor", "L") ~ "Item random-effect correlations",
+      class == "sigma" ~ "sigma (SD of log RT)"
+    ),
+    prior = str_replace(prior, "^lkj_corr_cholesky", "lkj"),
+    category = str_remove(dpar, "^mu"))
+  if (anyNA(priors$parameter)) stop(model, ": no label for prior classes ", str_flatten_comma(unique(priors$class[is.na(priors$parameter)])))
+  priors <- priors |>
+    summarise(categories = str_flatten_comma(category[category != ""]), .by = c(parameter, prior)) |>
+    arrange(factor(parameter, levels = prior_parameter_order))
+  has_categories <- any(priors$categories != "")
+  columns <- if (has_categories) c("parameter", "prior", "categories") else c("parameter", "prior")
+  priors |>
+    select(all_of(columns)) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", caption = str_glue("Priors: {label}"), label = str_c(model, "-priors"),
+        col.names = str_to_sentence(columns)) |>
+    kable_styling(latex_options = "HOLD_position")
+}
+
+coef_table <- function(model, label, scale) {
+  by_year <- specifications[[model]]
+  estimates <- map(spec_years, \(year) {
+    by_year[[year]]$coefs |>
+      transmute(Term, "{year}" := sprintf("%.2f [%.2f, %.2f]", Estimate, lower, upper))
+  }) |>
+    reduce(\(a, b) full_join(a, b, by = "Term", relationship = "one-to-one"))
+  if (anyNA(estimates)) stop(model, ": the years have different fixed effects")
+  sizes <- map(spec_years, \(year) {
+    tibble(Term = c("Observations", "Items"),
+           "{year}" := as.character(c(by_year[[year]]$data_size$observations, by_year[[year]]$data_size$items)))
+  }) |>
+    reduce(\(a, b) full_join(a, b, by = "Term", relationship = "one-to-one"))
+  bind_rows(estimates, sizes) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrr", col.names = c("", spec_years),
+        label = str_c(model, "-fixed-effects"),
+        caption = str_glue("Fixed effects: {label}. Posterior mean [95\\% CrI], {scale}.")) |>
+    row_spec(nrow(estimates), hline_after = TRUE) |>
+    kable_styling(latex_options = "HOLD_position")
+}
+
+# Prints the formula, the priors and the fixed effects (results = "asis").
+model_specification <- function(model, label, scale) {
+  cat("\\begin{footnotesize}\n\\begin{verbatim}\n", formula_text(specifications[[model]][["2020"]]),
+      "\n\\end{verbatim}\n\\end{footnotesize}\n", sep = "")
+  cat(prior_table(model, label), "\n")
+  cat(coef_table(model, label, scale), "\n")
+}
+rt_scale <- "log RT (exp() of a coefficient is a ratio of RTs)"
+```
+
+## Models of pronoun completions 
+
+These models were run as categorical (multinomial) models, predicting the type of the first co-referrential pronoun (out of he/ she/ they/ hedged) as a function of round (pre or post) 
+"he" was the default category. 
+
+Intercept, b and sd both used normal(0, 1), cor was lkj(1). 
+
+```{r spec-cloze, results = "asis"}
+model_specification("cloze_multinomial", "pronoun completions", "log-odds of each category vs. he")
+```
+
+## Models of RT (maze)
+
+Maze generally has strong localization and graphical analysis suggested that effects for different pronouns were found on the critical pronoun. While similar results hold using the raw RTs (see i.e. Fig whatever and suppplemental model foobar), we used the words leading up to the first pronoun to calculate a per-person average reading speed (mean log RT of correct selections). and used this as a predictor (speed_c). 
+lognormal distribution (meaning predictors are all on the logRT scale) intercept as normal(7, .5) to match the distribution of overall RTs. b of normal (0, .5), except for speed_c (person-level baseline speed) which had a prior of normal(1,.5) because our best guess for the reading time of a new word is that it would be read at the same speed as the preceding words. 
+
+sd and sigma both used normal(0, .5)
+1st pronoun models use lkj(1)
+Including person-level RT absorbs the variance of different people reading at different speeds. 
+
+```{r spec-maze, results = "asis"}
+model_specification("maze_pronoun_1", "Maze, pronoun 1", rt_scale)
+model_specification("maze_pronoun_2", "Maze, pronoun 2", rt_scale)
+```
+
+## Models of RT (SPR)
+
+Self-paced reading is prone to noisy measurement and spillover effects (CITE). While we conducted SPR along with Maze, in part of consistency with the prior work using SPR (CITE), we note that the SPR data is noisier and thus the results presented depend somewhat more on the analytic options. In particular, the sizes of difference in conditions are small compared to the background variation in person-to-person reading speed. Thus, to absorb the person-to-person variation, we use the mean log RT on the words prior to the first pronoun as a baseline reading speed. Additionally, because SPR has spillover, we predict the mean RT over the pronoun and the 3 following words. 
+
+Priors were the same as for maze, except for the intercept term which was normal(6.2, .5) to match the overall faster RT distribution. 
+
+```{r spec-spr, results = "asis"}
+model_specification("spr_pronoun_1", "SPR, pronoun 1", rt_scale)
+model_specification("spr_pronoun_2", "SPR, pronoun 2", rt_scale)
+```
+
+
+# Robustness checks 

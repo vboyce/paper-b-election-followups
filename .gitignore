@@ -18,4 +18,4 @@ __pycache__/
 *.aux
 *.synctex.gz
 manuscript/**/*.log
-manuscript/Rplots.pdf
+Rplots.pdf
