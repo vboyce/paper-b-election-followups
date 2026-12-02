@@ -100,6 +100,10 @@ answered, **closed** = answered (keep the entry, note how).
   about one response per person. So neither the per-case reasons nor
   cross-wave overlap (which nothing in the data can detect, because
   `workerid`s are wave-specific) will be followed up.
+- **Recollection (Veronica, 2026-11-19):** the post-election wave was set
+  up with Prolific's "exclude participants from previous studies" setting,
+  blocking pre-election participants. Not confirmed from the Prolific
+  dashboard.
 
 ## 4. Prolific `Submission id` column in the public mmepr24 repo — not pursuing (decision 2026-10-06)
 

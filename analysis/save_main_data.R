@@ -66,7 +66,17 @@ main_data <- list(
   ) |>
     left_join(select(d$sessions, session_id, reading_speed, reading_speed_ms), by = "session_id", relationship = "many-to-one"),
   recall = filter(d$recall, session_id %in% main_sessions),
-  expectations = filter(expectations, session_id %in% main_expectation_sessions)
+  expectations = filter(expectations, session_id %in% main_expectation_sessions),
+  # For the supplement's breakdown of every cloze completion (decided
+  # 2026-11-19): the main cloze sessions plus those excluded only for a
+  # nonsense completion, with the completion's codes (no text) and the
+  # participant's party and preference.
+  cloze_breakdown = d$cloze |>
+    inner_join(filter(d$sessions, task == "cloze", !excl_main_without_nonsense) |>
+                 select(session_id, political_affiliation, election_pref),
+               by = "session_id", relationship = "one-to-one") |>
+    select(study, round, session_id, cloze_item, cloze_code, first_coref_pronoun, cloze_nonsense,
+           political_affiliation, election_pref)
 )
 
 # Exclusion counts for the supplement: for each study x round x task, the
@@ -108,6 +118,9 @@ stopifnot(
   setequal(main_data$cloze$session_id, filter(main_data$sessions, task == "cloze")$session_id),
   setequal(unique(main_data$critical_words$session_id), filter(main_data$sessions, is_reading)$session_id),
   setequal(unique(main_data$expectations$session_id), main_expectation_sessions),
+  # The breakdown's sensible completions are exactly the main cloze sessions.
+  setequal(filter(main_data$cloze_breakdown, !cloze_nonsense)$session_id, main_data$cloze$session_id),
+  !anyNA(main_data$cloze_breakdown$cloze_code),
   # Every reading session has every region word for both pronouns, and a
   # reading speed.
   nrow(main_data$pronoun_regions) == 2 * length(region_positions) * length(unique(main_critical_words$session_id)),

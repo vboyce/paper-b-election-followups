@@ -93,7 +93,8 @@ summarise_estimates <- function(draws) {
 
 # A label for each condition cell (row of `conditions`, the condition columns
 # only): a single factor's level; the pronoun pair for the centered pronoun-2
-# coding (see pronoun_2_rows() in model_specs.R); "overall" with no condition.
+# coding (see pronoun_2_rows() in model_specs.R) and the pronoun-1 x pronoun-2
+# coding (pronoun_pair_rows()); "overall" with no condition.
 cell_labels <- function(conditions) {
   if (ncol(conditions) == 0) return(rep("overall", nrow(conditions)))
   if (ncol(conditions) == 1 && is.factor(conditions[[1]])) return(as.character(conditions[[1]]))
@@ -103,15 +104,22 @@ cell_labels <- function(conditions) {
     pronoun_1 <- if_else(conditions$mismatch_c == 0.5, other, pronoun_2)
     return(str_c(pronoun_1, "–", pronoun_2))
   }
+  if (setequal(names(conditions), c("pronoun_1_c", "pronoun_2_c"))) {
+    she_or_he <- \(x) if_else(x == 0.5, "she", "he")
+    return(str_c(she_or_he(conditions$pronoun_1_c), "–", she_or_he(conditions$pronoun_2_c)))
+  }
   stop("Don't know how to label cells of: ", str_flatten_comma(names(conditions)))
 }
 
 # From a fitted model ----------------------------------------------------------
 
-# Centered covariates (speed_c: reading speed in the reading models). Not
-# conditions: cell draws average over the readers' values in the data (see
-# cell_draws()) and the before/after estimates leave them out.
-covariates <- c("speed_c")
+# Covariates: speed_c (reading speed, centered, in the reading models) and
+# party (participant's party, a factor, in the party-adjusted cloze model).
+# Not conditions: cell draws average over the sessions' values in the data
+# (see cell_draws()), so pre and post are compared at the same covariate mix.
+# For speed_c (centered) that is the same as holding it at 0 on the
+# linear-predictor scale; for party it is the fitted sample's party mix.
+covariates <- c("speed_c", "party")
 
 # The model's condition variables besides round_c and covariates: one factor
 # (pronoun_1), centered numeric columns (pronoun_2_c, mismatch_c), or none (cloze).
@@ -202,10 +210,129 @@ round_estimates <- function(fit, type = c("linpred", "epred")) {
   } else {
     stop("Don't know how to summarise conditions: ", str_flatten_comma(conditions))
   }
-  bind_rows(
+  estimates <- bind_rows(
     draws |> with_round_change() |> summarise_estimates(),
     draws |> pooled_over_rounds() |> summarise_estimates()
   )
+  is_categorical <- ".category" %in% names(draws)
+  if (type == "linpred" && is_categorical && all(c("she vs. he", "they vs. he") %in% draws$.category)) {
+    # Appended after every other row, so the manuscript's row numbers for the
+    # rows above stay the same.
+    they_vs_she <- category_difference(draws, "they vs. he", "she vs. he", "they vs. she")
+    estimates <- bind_rows(estimates, summarise_estimates(bind_rows(with_round_change(they_vs_she),
+                                                                    pooled_over_rounds(they_vs_she))))
+  }
+  if (setequal(conditions, c("pronoun_2_c", "mismatch_c"))) {
+    # Pronoun 2's effect within match pairs and within mismatch pairs (a
+    # nested coding of the same 2 x 2): does the second pronoun's gender
+    # matter, given that it repeats / switches from the first? Appended so
+    # the rows above keep their numbers.
+    pronoun_2_within_pair_type <- cells |>
+      pivot_wider(names_from = term, values_from = value) |>
+      transmute(.draw, round,
+                `she - he (pronoun 2), match` = `she–she` - `he–he`,
+                `she - he (pronoun 2), mismatch` = `he–she` - `she–he`) |>
+      pivot_longer(-c(.draw, round), names_to = "term", values_to = "value")
+    if (anyNA(pronoun_2_within_pair_type$value)) stop("Missing pronoun-2 cells in the draws")
+    estimates <- bind_rows(estimates, summarise_estimates(bind_rows(with_round_change(pronoun_2_within_pair_type),
+                                                                    pooled_over_rounds(pronoun_2_within_pair_type))))
+  }
+  if (setequal(conditions, c("pronoun_1_c", "pronoun_2_c"))) {
+    # The pronoun_1_c:pronoun_2_c effect is (match cells - mismatch cells), i.e.
+    # -2 x the mismatch penalty, because the product of two +/-0.5 codes is
+    # +/-0.25. Appended so the text can report the penalty itself (mean of the
+    # mismatch cells - mean of the match cells); rows above keep their numbers.
+    penalty <- draws |>
+      filter(term == "pronoun_1_c:pronoun_2_c") |>
+      mutate(term = "mismatch - match", value = -value / 2)
+    # Then the penalty separately for each second pronoun, and how much
+    # larger it is for she (= -2 x the pronoun_1_c effect).
+    penalty_by_second <- cells |>
+      pivot_wider(names_from = term, values_from = value) |>
+      transmute(.draw, round,
+                `mismatch - match, he second` = `she–he` - `he–he`,
+                `mismatch - match, she second` = `he–she` - `she–she`,
+                `she second - he second penalty` = `mismatch - match, she second` - `mismatch - match, he second`) |>
+      pivot_longer(-c(.draw, round), names_to = "term", values_to = "value")
+    if (anyNA(penalty_by_second$value)) stop("Missing pronoun-pair cells in the draws")
+    estimates <- bind_rows(
+      estimates,
+      summarise_estimates(bind_rows(with_round_change(penalty), pooled_over_rounds(penalty))),
+      summarise_estimates(bind_rows(with_round_change(penalty_by_second), pooled_over_rounds(penalty_by_second)))
+    )
+  }
+  estimates
+}
+
+# For the figures: each condition cell's expected value before and after the
+# election, on the response scale (ms for RT models, probability of each
+# category for categorical models), with 95% intervals. Population-level and
+# averaged over readers' speeds, as in round_estimates(fit, "epred").
+cell_estimates <- function(fit) {
+  cell_draws(fit, "epred") |>
+    summarise_estimates() |>
+    select(any_of(".category"), term, round, Estimate, lower, upper)
+}
+
+# For categorical models on the linear-predictor scale: the difference of two
+# non-reference categories' log-odds vs. the reference, within each draw, round
+# and term. (log-odds they vs. he) - (log-odds she vs. he) = log-odds they vs. she.
+category_difference <- function(draws, minuend, subtrahend, label) {
+  keys <- c(".draw", "round", "term")
+  pick_category <- \(category, value_name) draws |> filter(.category == category) |> select(all_of(keys), !!value_name := value)
+  inner_join(pick_category(minuend, "a"), pick_category(subtrahend, "b"), by = keys,
+             relationship = "one-to-one", unmatched = "error") |>
+    transmute(.draw, .category = label, round, term, value = a - b)
+}
+
+# Pre-election models by the participant's own expectation ------------------------
+
+# The own-expectation predictors (model_data.R) and the values of the
+# participant's own expectation at which expectation_estimates() predicts:
+# own P(female candidate wins) .25 / .5 / .75, or its distance from even odds
+# 0 / .25 / .5. The predictors are scaled x 10 (one unit = 10 percentage points).
+own_expectation_values <- list(
+  p_female_10 = tibble(own_expectation = c(0.25, 0.5, 0.75), predictor_value = (own_expectation - 0.5) * 10),
+  p_distance_10 = tibble(own_expectation = c(0, 0.25, 0.5), predictor_value = own_expectation * 10)
+)
+
+# Predictions of a pre-election model at a few values of the participant's own
+# expectation (own_expectation_values), on the response scale: probability for
+# the cloze models (P(she | she or he), P(they)), ms for the RT models, with
+# each pronoun vs. he. Population-level (item effects left out), averaged over
+# the fitted data's readers' speeds as in cell_draws().
+expectation_estimates <- function(fit) {
+  predictor <- intersect(names(own_expectation_values), names(fit$data))
+  if (length(predictor) != 1) {
+    stop("Expected one own-expectation predictor (", str_flatten_comma(names(own_expectation_values)),
+         "), found: ", str_flatten_comma(predictor))
+  }
+  conditions <- setdiff(condition_variables(fit), predictor)
+  cells <- if (length(conditions) == 0) tibble(term = "overall") else {
+    distinct(fit$data[conditions]) |> arrange(across(everything())) |> mutate(term = cell_labels(pick(everything())))
+  }
+  grid <- cross_join(cells, own_expectation_values[[predictor]]) |>
+    rename(!!predictor := predictor_value)
+  model_covariates <- intersect(covariates, names(fit$data))
+  readers <- if (length(model_covariates) == 0) tibble(.rows = 1) else as_tibble(fit$data[model_covariates])
+
+  draws <- map(seq_len(nrow(grid)), \(cell) {
+    tidybayes::add_epred_draws(cross_join(grid[cell, ], readers), fit, re_formula = NA, value = "value") |>
+      ungroup() |>
+      summarise(value = mean(value), .by = c(.draw, term, own_expectation))
+  }) |>
+    list_rbind()
+  if (length(conditions) == 1 && is.factor(fit$data[[conditions]])) {
+    draws <- bind_rows(draws, contrast_draws(draws, reference = levels(fit$data[[conditions]])[1]))
+  } else if (length(conditions) > 0) {
+    stop("Don't know how to summarise conditions: ", str_flatten_comma(conditions))
+  }
+  draws |>
+    mutate(term = factor(term, levels = unique(term))) |>
+    summarise(Estimate = mean(value), lower = quantile(value, 0.025, names = FALSE),
+              upper = quantile(value, 0.975, names = FALSE), .by = c(term, own_expectation)) |>
+    arrange(term, own_expectation) |>
+    mutate(term = as.character(term))
 }
 
 # Plots --------------------------------------------------------------------------
@@ -305,6 +432,13 @@ summary_scales <- c(
 )
 rt_model_kinds <- c("maze", "spr")
 
+# Models fitted to pre-election data only, with the participant's own
+# expectation as a predictor instead of round (spec names "..._by_expectation"
+# or "..._by_uncertainty" in model_specs.R). They have no round term, so they
+# get no round estimates; instead, predictions at a few values of the
+# participant's own expectation (expectation_estimates()).
+is_pre_election_model <- function(model) str_detect(model, "_by_(expectation|uncertainty)(_|$)")
+
 # A model's formula, coefficients and round estimates, from the files
 # model_results.Rmd saves in summary/<model>/, so a model's results can be
 # used without loading the fit. `model` is the folder name, e.g.
@@ -325,7 +459,11 @@ read_model_summary <- function(model, summary_dir = here::here("analysis", "mode
     stop("Don't know the scale of '", model, "': its name must start with one of ",
          str_flatten_comma(names(summary_scales)))
   }
-  tables <- c("formula", "coefs", "round_estimates", if (kind %in% rt_model_kinds) "round_estimates_ms")
+  round_tables <- if (is_pre_election_model(model)) character(0) else
+    c("round_estimates", if (kind %in% rt_model_kinds) "round_estimates_ms")
+  # On the response scale (probability or ms), so not exponentiated below.
+  expectation_tables <- if (is_pre_election_model(model)) "expectation_estimates" else character(0)
+  tables <- c("formula", "coefs", round_tables, expectation_tables)
   paths <- set_names(file.path(model_dir, str_c(tables, ".rds")), tables)
   missing <- paths[!file.exists(paths)]
   if (length(missing) > 0) stop("Missing summary files: ", str_flatten_comma(missing))
@@ -333,10 +471,17 @@ read_model_summary <- function(model, summary_dir = here::here("analysis", "mode
 
   exponentiate <- \(table) mutate(table, across(c(Estimate, lower, upper), exp))
   summaries$coefs <- exponentiate(summaries$coefs)
-  summaries$round_estimates <- exponentiate(summaries$round_estimates)
-  round_tables <- intersect(c("round_estimates", "round_estimates_ms"), tables)
+  if ("round_estimates" %in% round_tables) summaries$round_estimates <- exponentiate(summaries$round_estimates)
   summaries[round_tables] <- map(summaries[round_tables], label_round_terms)
   c(summaries, scale = summary_scales[[kind]])
+}
+
+# A model's saved cell estimates (cell_estimates.rds, from cell_estimates()),
+# for the figures.
+read_cell_estimates <- function(model, summary_dir = here::here("analysis", "models", "summary")) {
+  path <- file.path(summary_dir, model, "cell_estimates.rds")
+  if (!file.exists(path)) stop("No saved cell_estimates.rds for '", model, "' (re-knit model_results.Rmd): ", path)
+  readRDS(path)
 }
 
 # What the supplement reports about a model: its formula, the priors set in
@@ -377,6 +522,10 @@ print_model_summary <- function(model, summary_dir = here::here("analysis", "mod
   print(summaries$formula)
   cat("\nCoefficients (posterior mean, 95% CrI):\n")
   print(for_printing(summaries$coefs))
+  if (is_pre_election_model(model)) {
+    cat("\nPre-election data only: no estimates before and after the election.\n")
+    return(invisible(summaries))
+  }
   cat("\nEstimates before and after the election:\n")
   print(for_printing(summaries$round_estimates))
   if (!is.null(summaries$round_estimates_ms)) {

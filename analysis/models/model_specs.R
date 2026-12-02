@@ -143,6 +143,13 @@ without_correlations <- function(priors) {
   priors[priors$class != "cor", ]
 }
 
+# For a reading model without the reading-speed covariate: validate_prior
+# would reject the prior on speed_c.
+without_speed <- function(priors) {
+  if (!"speed_c" %in% priors$coef) stop("These priors have no speed_c prior to drop")
+  priors[priors$coef != "speed_c", ]
+}
+
 # Logistic / multinomial outcomes (logit scale).
 logit_priors <- c(
   set_prior("normal(0, 1)", class = "Intercept"),
@@ -190,6 +197,48 @@ pronoun_2_rows <- function(df) {
   out
 }
 
+# Pre-election sessions with the participant's own expectation (decided
+# 2026-11-19, supplement). P(female candidate wins) is expect_prob_dem: Harris
+# is the Democratic candidate in both studies (2020: she becomes VP exactly
+# when Biden wins). In units of 10 percentage points, so slopes are on a scale
+# the normal(0, 1) / normal(0, 0.5) priors don't dominate (glm slopes on
+# these data: about 1 log-odds per 10 points).
+#   p_female_10    (P - 0.5) * 10: 0 = even odds, so the intercept is at P = .5
+#   p_distance_10  |P - 0.5| * 10: 0 = even odds, 5 = certain
+# Sessions with all sliders at 0 have no P and are dropped (2020 pre: 2 cloze, 2 Maze).
+pre_election_with_expectation <- function(df) {
+  out <- df |>
+    filter(round == "pre", !is.na(expect_prob_dem)) |>
+    mutate(p_female_10 = (expect_prob_dem - 0.5) * 10, p_distance_10 = abs(expect_prob_dem - 0.5) * 10)
+  if (nrow(out) == 0) stop("No pre-election rows with an expectation")
+  out
+}
+
+# Pronoun 2 coded by both pronouns (decided 2026-11-19, review M6): the same
+# four cells as pronoun_2_rows() (they-they dropped), with each term meaning
+# what it says. pronoun_1_c: she = +0.5, he = -0.5 (carryover from the first
+# pronoun); pronoun_2_c: she = +0.5, he = -0.5; their interaction is the
+# match/mismatch contrast. In the pronoun_2_c x mismatch_c coding the
+# interaction term is the pronoun-1 effect in disguise:
+# (he-he + he-she) - (she-she + she-he).
+pronoun_pair_rows <- function(df) {
+  out <- df |>
+    filter(pronoun_2 != "they") |>
+    mutate(pronoun_1_c = case_when(pronoun_1 == "she" ~ 0.5, pronoun_1 == "he" ~ -0.5),
+           pronoun_2_c = case_when(pronoun_2 == "she" ~ 0.5, pronoun_2 == "he" ~ -0.5))
+  if (anyNA(out$pronoun_1_c) || anyNA(out$pronoun_2_c)) stop("Unexpected pronoun_1 or pronoun_2 values")
+  out
+}
+
+# With +/-0.5 codes the pronoun_1_c:pronoun_2_c column is +/-0.25, and its
+# coefficient is twice the mismatch - match difference. normal(0, 1) on it
+# (and on its round interaction) is the normal(0, 0.5) that mismatch_c had.
+pronoun_pair_priors <- function(priors) {
+  c(priors,
+    set_prior("normal(0, 1)", class = "b", coef = "pronoun_1_c:pronoun_2_c"),
+    set_prior("normal(0, 1)", class = "b", coef = "pronoun_1_c:pronoun_2_c:round_c"))
+}
+
 # Specs ------------------------------------------------------------------------
 # Maximal random effects by item. Back off if a model doesn't fit well.
 
@@ -230,6 +279,84 @@ model_specs <- list(
     prior = without_correlations(spr_priors),
     init = lognormal_inits("pronoun_2_c * mismatch_c * round_c + speed_c")
   ),
+  # Pronoun 2, coded by pronoun 1 x pronoun 2 (see pronoun_pair_rows()). Same
+  # rows, random effects and family as maze_pronoun_2 / spr_pronoun_2, which
+  # stay until the manuscript is moved over to these.
+  maze_pronoun_pair = list(
+    data = "maze_pronoun_2",
+    rows = \(df) maze_rows(pronoun_pair_rows(df)),
+    formula = bf(rt ~ pronoun_1_c * pronoun_2_c * round_c + speed_c + (pronoun_1_c * pronoun_2_c * round_c || item)),
+    family = lognormal(),
+    prior = pronoun_pair_priors(without_correlations(maze_priors)),
+    init = lognormal_inits("pronoun_1_c * pronoun_2_c * round_c + speed_c")
+  ),
+  spr_pronoun_pair = list(
+    data = "spr_pronoun_2",
+    rows = \(df) spr_rows(pronoun_pair_rows(df)),
+    formula = bf(rt ~ pronoun_1_c * pronoun_2_c * round_c + speed_c + (pronoun_1_c * pronoun_2_c * round_c || item)),
+    family = lognormal(),
+    prior = pronoun_pair_priors(without_correlations(spr_priors)),
+    init = lognormal_inits("pronoun_1_c * pronoun_2_c * round_c + speed_c")
+  ),
+  # Robustness (supplement): pronoun 1 without the reading-speed covariate.
+  # speed_c was added after data collection (2026-10-09); these show what the
+  # results look like without it. Same rows (maze_rows / spr_rows also add
+  # speed_c, which these formulas don't use).
+  maze_pronoun_1_no_speed = list(
+    data = "maze_pronoun_1",
+    rows = maze_rows,
+    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
+    family = lognormal(),
+    prior = without_speed(maze_priors),
+    init = lognormal_inits("pronoun_1 * round_c")
+  ),
+  spr_pronoun_1_no_speed = list(
+    data = "spr_pronoun_1",
+    rows = spr_rows,
+    formula = bf(rt ~ pronoun_1 * round_c + (pronoun_1 * round_c | item)),
+    family = lognormal(),
+    prior = without_speed(spr_priors),
+    init = lognormal_inits("pronoun_1 * round_c")
+  ),
+  # Pre-election only, with the participant's own expectation (supplement;
+  # see pre_election_with_expectation()). Model names must end in
+  # "_by_expectation" or "_by_uncertainty" (see is_pre_election_model() in
+  # model_summaries.R): they have no round term.
+  # she vs he: the intercept is the log-odds of she at P(female) = .5.
+  cloze_she_by_expectation = list(
+    data = "cloze",
+    rows = \(df) pre_election_with_expectation(filter(df, !is.na(first_is_she))),
+    formula = bf(first_is_she ~ p_female_10 + (p_female_10 | item)),
+    family = bernoulli(),
+    prior = logit_priors
+  ),
+  # they vs she or he, by how far the participant's expectation is from even odds.
+  cloze_they_by_uncertainty = list(
+    data = "cloze",
+    rows = \(df) pre_election_with_expectation(filter(df, !is.na(first_is_they))),
+    formula = bf(first_is_they ~ p_distance_10 + (p_distance_10 | item)),
+    family = bernoulli(),
+    prior = logit_priors
+  ),
+  # Reading time at pronoun 1 by the participant's expectation. The pre-election
+  # filter comes before maze_rows / spr_rows, so speed_c is centered within
+  # the fitted (pre-election) data.
+  maze_pronoun_1_by_expectation = list(
+    data = "maze_pronoun_1",
+    rows = \(df) maze_rows(pre_election_with_expectation(df)),
+    formula = bf(rt ~ pronoun_1 * p_female_10 + speed_c + (pronoun_1 * p_female_10 | item)),
+    family = lognormal(),
+    prior = maze_priors,
+    init = lognormal_inits("pronoun_1 * p_female_10 + speed_c")
+  ),
+  spr_pronoun_1_by_expectation = list(
+    data = "spr_pronoun_1",
+    rows = \(df) spr_rows(pre_election_with_expectation(df)),
+    formula = bf(rt ~ pronoun_1 * p_female_10 + speed_c + (pronoun_1 * p_female_10 | item)),
+    family = lognormal(),
+    prior = spr_priors,
+    init = lognormal_inits("pronoun_1 * p_female_10 + speed_c")
+  ),
   # Among completions whose first target pronoun is she or he.
   cloze_she_vs_he = list(
     data = "cloze",
@@ -254,7 +381,20 @@ model_specs <- list(
     formula = bf(first_target_pronoun ~ round_c + (round_c | item)),
     family = categorical(),
     prior = categorical_priors(c("she", "they", "hedged"))
+  ),
+  # Robustness for cloze_multinomial (supplement): the same model adjusted
+  # for party affiliation, because the 2020 post-election sample differs in
+  # who produces pronouns. Party rather than candidate preference: party
+  # shares are stable across rounds, but 2020 post-election preference is not
+  # (Republicans preferring Biden/Harris 16% pre vs 33% post). Party is a
+  # covariate (Democrat = reference); round estimates average over the
+  # sample's party mix (see `covariates` in model_summaries.R). The normal(0, 1)
+  # prior shrinks near-separated party cells (2020 pre: Republicans 0 she).
+  cloze_multinomial_party = list(
+    data = "cloze",
+    rows = \(df) filter(df, has_target_pronoun) |> mutate(first_target_pronoun = droplevels(first_target_pronoun)),
+    formula = bf(first_target_pronoun ~ round_c + party + (round_c | item)),
+    family = categorical(),
+    prior = categorical_priors(c("she", "they", "hedged"))
   )
 )
-
-# TODO (Veronica): add versions with gender / politics (party, preference) as predictors.

@@ -621,7 +621,7 @@ Source: `paper-b/2024/prep/shared_prep_functions.R:8-53`, `paper-b/2024/README.m
 ## 2.7 Open questions and inconsistencies (2024)
 
 1. **Not in the repo:** payment amount, Prolific screeners or quotas, and intended N. Political affiliation in the Prolific export is roughly balanced: pre D 377 / I 549 / R 353 **(computed)**. Whether this reflects a quota is unknown.
-2. **Repeat participation across waves.** Whether pre-wave participants were blocked from the post wave on Prolific is **not found**. No cross-wave exclusion exists in either the original or the paper-b pipeline.
+2. **Repeat participation across waves.** Whether pre-wave participants were blocked from the post wave on Prolific is **not found**. No cross-wave exclusion exists in either the original or the paper-b pipeline. Veronica recalls (2026-11-19) using Prolific's "exclude participants from previous studies" setting for the post wave; not confirmed from the dashboard (see OPEN-QUESTIONS.md #3).
 3. **SPR residualization order** differed between the original pre and post scripts. paper-b fixes this, so its output differs from the HSP figures, which were made from the original processed CSVs.
 4. **Comprehension filter is not uniform.** It applies to maze, SPR and recall but not to expectations or cloze. The single question per participant makes "correct" a one-shot criterion.
 5. **Browser check.** The `minumum_width` typo probably disables the width check (inferred).

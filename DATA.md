@@ -134,7 +134,10 @@ a single word or long (excluding bare numbers and completions typed only by
 repeat participants). The decisions are exported to
 `shared/cloze_hand_review.csv` and replace the rule codes in both studies'
 prep. Review decisions replace every cloze code; blind-only decisions
-replace only the nonsense flag. Bare numbers stay nonsense.
+replace only the nonsense flag. Bare numbers stay nonsense. Agreement of the
+blind sample with the automatic codes: kappa .93 on the first referring
+expression, 1.0 on the first pronoun, .61 (89% agreement) on the nonsense
+flag.
 
 The shared coder is `code_cloze_response()` in `shared/common_schema.R`.
 Each study also keeps its original coding as `cloze_code_original`. The two
@@ -158,9 +161,12 @@ mention of the other office, and, for *they*, no other group of people it
 could refer to ("the people", "Congress"...). Then that pronoun refers to the
 office-holder. A hand check of 65 rule-coded completions found one error
 ("…claim the election was stolen from him", where *him* is Trump as the
-loser). Every other completion with a pronoun (about 100) is coded by hand
-in `shared/cloze_coreference_judgments.csv`, keyed by study, item and exact
-response, with a note on non-obvious cases. Examples coded as not referring
+loser). Every other completion with a pronoun (103) has a coreference
+judgment in `shared/cloze_coreference_judgments.csv`, keyed by study, item
+and exact response, with a note on non-obvious cases. These judgments were
+made by Claude (an AI model; commit 8e59c8a), not by a person; 67 of the 103
+were then checked in the hand review below, whose decisions override them.
+The 36 unchecked ones affect no main-set session (checked 2026-11-19). Examples coded as not referring
 to the office-holder: "the vice president will act as president if the
 president cannot perform *his* duties" (2020), "…wherever he goes and
 *they* will report" (*they* = the press). The prep stops if a completion
@@ -175,15 +181,16 @@ needing a hand judgment has none. Pasted text among them is flagged by
 - `pasted_id`: the participant's Prolific ID (redacted in this repo).
 - `copied_context`: a word-for-word piece of the context sentence, at least
   two words, e.g. "next presidential", "January 20, 2021".
-- `pasted_text`: pasted text, judged by hand in `shared/cloze_pasted_text.csv`
+- `pasted_text`: pasted text, judged by Claude (an AI model; see the
+  coreference judgments above) in `shared/cloze_pasted_text.csv`
   (news articles, encyclopedia text, an ad, another item's stimulus, and
   essays that repeat the prompt before continuing). Found by reviewing every
   completion of 15+ words or containing "..."; the file also lists 6
   polished, generated-sounding completions that are *not* flagged
   (`pasted` = FALSE), for review.
 - `single_word`: one word judged not to be a sensible continuation of that
-  item ("aircraft" after "…well-equipped to guarantee"). Judgments are by
-  hand, in `shared/cloze_single_word_judgments.csv` (one row per study x item
+  item ("aircraft" after "…well-equipped to guarantee"). Judgments were made
+  by Claude (an AI model), in `shared/cloze_single_word_judgments.csv` (one row per study x item
   x word, with a reason for each "not sensible"). Sensible single words,
   including pronouns and names, are not flagged. The prep stops if a
   single-word completion has no judgment.

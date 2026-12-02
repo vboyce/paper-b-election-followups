@@ -1,10 +1,15 @@
 ---
-title: "Supplementary materials: TODO"
+title: "Supplementary materials: Bias against she in pronoun processing and production"
 output:
   pdf_document:
     fig_caption: yes
+    toc: true
 header-includes:
   - \usepackage{float}
+  # Supplementary tables and figures are numbered S1, S2, ... so that the
+  # manuscript can refer to them.
+  - \renewcommand{\thetable}{S\arabic{table}}
+  - \renewcommand{\thefigure}{S\arabic{figure}}
 ---
 
 ```{r ms-code, include = FALSE}
@@ -30,7 +35,13 @@ knitr::opts_chunk$set(
 )
 ```
 
-# Participant exclusions
+\pagebreak
+
+# Supplementary methods
+
+## Participant exclusions
+
+Table \ref{tab:exclusions-2020} and Table \ref{tab:exclusions-2024} show the process of exclusions for the 2020 and 2024 experiments respectively. The first part of the table shows participant-level exclusions and the number of valid responses that were analysed. The second part of the table shows how many data points were included in each type of model. The third part shows exclusions on the event expectations. 
 
 ```{r exclusions-setup}
 # Sessions removed at each step (counted at the first step that removes
@@ -39,10 +50,12 @@ knitr::opts_chunk$set(
 exclusion_counts <- read_rds(here(data_loc, "exclusion_counts.rds"))
 all_tasks <- c("cloze", "maze", "spr")
 reading_tasks <- c("maze", "spr")
+# Incomplete sessions (none in 2020, 10 in 2024) are not shown as an
+# exclusion step: the first row counts completed sessions, so the steps below
+# it still add up to the analysed sessions.
 exclusion_rows <- tribble(
   ~row,                       ~label,                                                   ~tasks,
-  "all_sessions",             "Sessions",                                               all_tasks,
-  "step_1_incomplete",        "Incomplete",                                             all_tasks,
+  "completed_sessions",       "Completed sessions",                                     all_tasks,
   "step_2_repeat",            "Repeat participant",                                     all_tasks,
   "step_3_not_native",        "Not a native English speaker",                           all_tasks,
   "step_4_not_us",            "Not a US citizen and resident",                          all_tasks,
@@ -52,11 +65,15 @@ exclusion_rows <- tribble(
                                                                                         "maze",
   "step_7_cloze_nonsense",    "Nonsense completion",                                    "cloze",
   "kept",                     "Analysed",                                               all_tasks,
-  "analysed_pronoun_1",       "In pronoun 1 models",                                    all_tasks,
-  "analysed_pronoun_2",       "In pronoun 2 models",                                    reading_tasks,
+  "cloze_model",              "Datapoints for cloze model",                             "cloze",
+  "analysed_pronoun_1",       "Datapoints for pronoun 1 model",                         reading_tasks,
+  "analysed_pronoun_2",       "Datapoints for pronoun 2 model",                         reading_tasks,
   "sliders_all_zero",         "Event expectations: all sliders at 0",                   all_tasks,
   "kept_expectations",        "Analysed (event expectations)",                          all_tasks
 )
+exclusion_counts <- exclusion_counts |>
+  mutate(completed_sessions = all_sessions - step_1_incomplete) |>
+  select(-all_sessions, -step_1_incomplete)
 count_columns <- setdiff(names(exclusion_counts), c("study", "round", "task"))
 
 # Analysed sessions that also have a measure in the models, from the
@@ -66,7 +83,7 @@ count_columns <- setdiff(names(exclusion_counts), c("study", "round", "task"))
 # SPR: all four region words in the window. Pronoun 2 drops they-they pairs, as
 # the models do. Checked against the fitted models' sizes in the model section.
 model_counts <- bind_rows(
-  filter(cloze, first_coref_pronoun != "none") |> mutate(task = "cloze", row = "analysed_pronoun_1"),
+  filter(cloze, first_coref_pronoun != "none") |> mutate(task = "cloze", row = "cloze_model"),
   maze |> mutate(task = "maze", row = "analysed_pronoun_1"),
   spr_region |> mutate(task = "spr", row = "analysed_pronoun_1"),
   filter(maze_pronoun_2, pro2_type != "they") |> mutate(task = "maze", row = "analysed_pronoun_2"),
@@ -76,7 +93,7 @@ model_counts <- bind_rows(
 stopifnot(!anyDuplicated(select(model_counts, session_id, row)))
 model_counts <- model_counts |>
   count(study, round, task, row) |>
-  complete(nesting(study, round), task = all_tasks, row = c("analysed_pronoun_1", "analysed_pronoun_2"),
+  complete(nesting(study, round), task = all_tasks, row = c("cloze_model", "analysed_pronoun_1", "analysed_pronoun_2"),
            fill = list(n = 0L))
 stopifnot(setequal(exclusion_rows$row, c(count_columns, unique(model_counts$row))),
           setequal(exclusion_counts$task, all_tasks))
@@ -90,6 +107,7 @@ exclusion_counts_long <- exclusion_counts |>
 # A step that doesn't apply to a task can't have removed any of its sessions.
 stopifnot(all(filter(exclusion_counts_long, !applies)$n == 0))
 
+row_number_of <- \(row) match(row, exclusion_rows$row)
 exclusion_table <- function(year) {
   exclusion_counts_long |>
     filter(study == year) |>
@@ -100,16 +118,15 @@ exclusion_table <- function(year) {
     pivot_wider(names_from = column, values_from = cell) |>
     arrange(row) |>
     select(label, cloze_pre, cloze_post, maze_pre, maze_post, spr_pre, spr_post) |>
-    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrr", caption = str_glue("TODO ({year})"),
+    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrr",
+        caption = str_glue("Exclusion and inclusion counts ({year})"), label = str_glue("exclusions-{year}"),
         col.names = c("", rep(c("Pre", "Post"), 3))) |>
     add_header_above(c(" " = 1, "Cloze" = 2, "Maze" = 2, "SPR" = 2)) |>
-    row_spec(c(1, 9, 12), hline_after = TRUE) |>
-    footnote(general = str_c(
-      "In pronoun 1 models: cloze, completions whose first pronoun co-refers with the office-holder; ",
-      "Maze, the pronoun chosen correctly on the first try, RT ", settings$rt_min, "--", settings$rt_max, " ms; ",
-      "SPR, all four words of the pronoun region in that window. ",
-      "Pronoun 2 models: the same, without they--they pairs."
-    ), threeparttable = TRUE) |>
+    # Rules after: completed sessions; the exclusion steps and Analysed; the
+    # model datapoints. The last block is the event-expectation data.
+    row_spec(c(row_number_of("completed_sessions"), row_number_of("kept"), row_number_of("analysed_pronoun_2")),
+             hline_after = TRUE) |>
+    row_spec(row_number_of("kept"), bold = TRUE) |>
     kable_styling(latex_options = "HOLD_position")
 }
 ```
@@ -122,7 +139,118 @@ exclusion_table("2020")
 exclusion_table("2024")
 ```
 
-# Items
+## Sample description
+
+Participants were asked to provide basic demographic details. Table \ref{tab:demographics} shows demographics for participants who were included in each sample. 
+
+Participants were asked both which candidate/ticket they preferred to win the election and separately asked about their political party affiliation (Table \ref{tab:party-by-preference}. We expect that the vast majority of people who identify as Democrats would prefer the Democratic ticket and the vast majority of people who identify as Republicans would prefer the Republican ticket. In the 2020 post-election round 34% of participants who identified as Republicans selected the Democratic ticket (compared to 15% before). This discrepancy makes us doubt the results -- potentially some participants were confused by the question (which makes less sense post-election) or misread it. We use party affiliation as the party-related demographic in our demographic analyses because they are more likely to be reliable.  
+
+```{r demographics, results = "asis"}
+# Analysed sessions (all tasks, after every exclusion), by study and round.
+# Ages over 100 are typos (e.g. 449) and are left out of the median, as are
+# missing ages (12 sessions in all, checked 2026-11-20). Education percentages
+# are of the sessions that answered (6 didn't).
+max_plausible_age <- 100
+gender_levels <- c("Female", "Male", "Non-binary", "other / rather not say / no answer")
+education_levels <- c("Less than high school", "High school graduate", "Some college", "2-year college degree",
+                      "4-year college degree", "Professional degree", "Doctorate")
+party_levels <- c("Democrat", "Republican", "Independent", "other / none / didn't say")
+as_party <- function(political_affiliation) {
+  factor(if_else(political_affiliation %in% party_levels[1:3], political_affiliation, party_levels[4]),
+         levels = party_levels)
+}
+unexpected_education <- setdiff(na.omit(sessions$education), education_levels)
+if (length(unexpected_education) > 0) stop("Unexpected education values: ", str_flatten_comma(unexpected_education))
+
+percent_rows <- function(values, levels, section) {
+  tibble(row = factor(values, levels = levels)) |>
+    count(row, .drop = FALSE) |>
+    transmute(section, row = as.character(row), value = as.character(round(100 * n / sum(n))))
+}
+demographics <- sessions |>
+  mutate(gender = if_else(gender %in% gender_levels[1:3], gender, gender_levels[4]),
+         party = as_party(political_affiliation),
+         valid_age = if_else(age <= max_plausible_age, age, NA)) |>
+  summarise(.by = c(study, round), table = list(bind_rows(
+    tibble(section = "", row = "Sessions", value = as.character(n())),
+    tibble(section = "Age", row = "Median [IQR]",
+           value = str_glue("{median(valid_age, na.rm = TRUE)} [{quantile(valid_age, 0.25, na.rm = TRUE)}, ",
+                            "{quantile(valid_age, 0.75, na.rm = TRUE)}]")),
+    percent_rows(gender, gender_levels, "Gender (%)"),
+    percent_rows(na.omit(education), education_levels, "Education (%)"),
+    percent_rows(party, party_levels, "Party (%)")
+  ))) |>
+  unnest(table) |>
+  mutate(column = str_c(study, "_", round)) |>
+  select(section, row, column, value) |>
+  pivot_wider(names_from = column, values_from = value)
+stopifnot(!anyNA(demographics))
+# Each section's rows under its heading; the Sessions row has none.
+section_spans <- demographics |>
+  mutate(line = row_number()) |>
+  filter(section != "") |>
+  summarise(start = min(line), end = max(line), .by = section)
+demographics_table <- demographics |>
+  select(row, `2020_pre`, `2020_post`, `2024_pre`, `2024_post`) |>
+  kbl(format = "latex", booktabs = TRUE, linesep = "", caption = "Demographics of included sample.", label = "demographics",
+      col.names = c("", rep(c("Pre", "Post"), 2)), align = "lrrrr") |>
+  add_header_above(c(" " = 1, "2020" = 2, "2024" = 2))
+reduce(seq_len(nrow(section_spans)),
+       \(table, i) pack_rows(table, section_spans$section[i], section_spans$start[i], section_spans$end[i]),
+       .init = demographics_table) |>
+  kable_styling(latex_options = "HOLD_position", font_size = 9)
+```
+
+```{r composition-setup}
+# Party: the participant's self-reported affiliation, grouped as in the models
+# (model_data.R; as_party() above). Preferred ticket: the preference question
+# asked about the president or the VP (2020) or the president (2024); 2020
+# Biden and Harris are one ticket, as are Trump and Pence.
+ticket_levels <- c("Democratic ticket", "Republican ticket", "neither / no answer")
+as_ticket <- function(election_pref) {
+  ticket <- case_when(
+    election_pref %in% c("Joe Biden", "Kamala Harris") ~ ticket_levels[1],
+    election_pref %in% c("Donald Trump", "Mike Pence") ~ ticket_levels[2],
+    election_pref %in% c("I don't care", "I'd rather not say") | is.na(election_pref) ~ ticket_levels[3]
+  )
+  if (anyNA(ticket)) stop("Unexpected election_pref values: ", str_flatten_comma(unique(election_pref[is.na(ticket)])))
+  factor(ticket, levels = ticket_levels)
+}
+round_label <- \(round) str_to_sentence(as.character(round))
+```
+
+```{r party-by-preference, results = "asis"}
+# For each wave and party: how many analysed sessions, and what share preferred
+# each ticket. Bold: the cross-party cells (Democrats preferring the Republican
+# ticket, Republicans preferring the Democratic ticket).
+wave_label <- \(study, round) str_c(study, " ", str_to_lower(round_label(round)), "-election")
+party_preference <- sessions |>
+  mutate(party = as_party(political_affiliation), ticket = as_ticket(election_pref)) |>
+  count(study, round, party, ticket) |>
+  complete(study, round, party, ticket, fill = list(n = 0L)) |>
+  mutate(total = sum(n), percent = round(100 * n / total), .by = c(study, round, party)) |>
+  mutate(cross_party = (party == "Democrat" & ticket == "Republican ticket") |
+           (party == "Republican" & ticket == "Democratic ticket"),
+         cell = cell_spec(percent, format = "latex", bold = cross_party)) |>
+  select(study, round, party, total, ticket, cell) |>
+  pivot_wider(names_from = ticket, values_from = cell) |>
+  mutate(wave = wave_label(study, round)) |>
+  arrange(study, factor(round, levels = c("pre", "post")), party)
+stopifnot(sum(party_preference$total) == nrow(sessions))
+party_preference |>
+  select(party, total, all_of(ticket_levels)) |>
+  kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, caption = "PLACEHOLDER TODO",
+      label = "party-by-preference", align = "lrrrr",
+      col.names = c("Party", "N", "\\% Dem. ticket", "\\% Rep. ticket", "\\% neither / no answer")) |>
+  pack_rows(index = table(fct_inorder(party_preference$wave))) |>
+  kable_styling(latex_options = "HOLD_position", font_size = 9)
+```
+
+## Items
+
+Tables \ref{tab:items-2020} and \ref{tab:items-2024} show the text of the items used in the two experiments. The 2020 materials were an adaptation of @vondermalsburg2020 to describe different things that Vice Presidents do. In 2024, the office of interest was President, so we re-used the @vondermalsburg2020 materials, but removed a couple items that didn't make sense in the 2024 context.   
+
+Maze items were all preceded by a Maze practice consisting of "This sentence is for practice. Here is another practice item. Now the actual task will begin." which participants read in the Maze paradigm. SPR items were preceding by "Press space in order to reveal the next word." presented in the SPR paradigm, followed by the comprehension question "Did the sentence you just read contain the word `reveal`?".
 
 ```{r items-setup}
 # Each Maze/SPR critical trial was the context sentence followed by two
@@ -182,7 +310,7 @@ item_table <- function(items, year, context) {
     transmute(item = as.character(item), sentence) |>
     add_row(item = "Context", sentence = context, .before = 1) |>
     kbl(format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE, col.names = c("Item", "Sentence"),
-        caption = str_glue("TODO ({year})")) |>
+        caption = str_glue("Items ({year})")) |>
     column_spec(2, width = "5.4in") |>
     row_spec(1, hline_after = TRUE) |>
     kable_styling(latex_options = "repeat_header")
@@ -198,48 +326,227 @@ item_table(items_2024, "2024", context_2024)
 ```
 
 
-Maze items were all preceded by a Maze practice consisting of "This sentence is for practice. Here is another practice item. Now the actual task will begin." which participants read in the Maze paradigm. SPR items were preceding by "Press space in order to reveal the next word." presented in the SPR paradigm, followed by the comprehension question "Did the sentence you just read contain the word `reveal`?". 
+
+
+## Cloze coding
+
+To code the cloze completions, we identified the first pronoun in the completion that co-referred to the target office holder. In the process, we also coded for other nouns that co-referred with a target office holder, and for low-effort and spam completions. 
+
+We first used regular expressions to automatically code for possible pronouns, names of the possible office holders (Harris), and the position (President). Co-reference was determined in a multistep process depending on the potential for ambiguity. When co-reference was likely to be unambiguous, it was coded by rule. This occurred when only one kind of pronoun was present, there was not mention of the other office (i.e. no mention of the President in 2020 when we were interested in pronouns referring to the Vice President), there was mention of at most one candidates name, and there were no other nouns that might be co-referential with "they". Other items with more possibility of ambiguity were coded by an AI agent and checked by the first author. 
+
+The AI agent also coded whether completions were "nonsense", i.e. short completions that did not fit with the sentence context, numbers, and copy-pasted text from the web or from the context sentence. 
+
+To check the reliability of both the reference phrase detection and the co-reference resolution, the first author blind coded a random sample of 150 completions. Agreement was \kappa = .93 for identifying the first referring expression, \kappa = 1.0 for the first co-referring pronoun, and \kappa = .61 on "nonsense" completions to be excluded. The first author then reviewed all items that had the potential for ambiguity in co-reference resolution and items that were likely to be nonsense (very short or very long completions, or all caps). 
+
+Overall, completions were either coded by rule (with high agreement to the first author) or coded by the first author. 
+
+## Election forecasts (TODO)
+
+As a supplement to the participant's slider probabilities on candidates, we also report information on the external probabilities on different candidates were at the time of the data collection. We sourced our information from 538's forecasts and the betting/prediction market with the largest trading volumne. 
+For 2020 pre-election, we averaged predictions across the 5 days from 30 October to 3 November. 538 data came from the archive at  <https://web.archive.org/web/20230427025522/https://projects.fivethirtyeight.com/2020-general-data/presidential_national_toplines_2020.csv>. 
+For betting markets, we used the archive of ElectionBettingOdds.com to retrieve information for Betfair  (archived at (<https://web.archive.org/web/20201030200000/https://electionbettingodds.com/>). Post election, Betfair had not resolved even though the election had been called because of the potential of legal challenges about the election outcome. We averaged results across November 7, 8, and 10. 
+
+In 2024, we sourced election forecasts from 538 (archived at  <https://web.archive.org/web/20241204195657/https://projects.fivethirtyeight.com/2024-general-data/538_2024_election_forecast_data.zip>) and prediction market data from Polymarket, the largest prediction market at the time (accessed via the Polymarket API). We used data from October 31. By the post-election data collection round, the election had been called and the Polymarket contract had been resolved. 
+
 # Supplemental results
 
-```{r overview-split-setup}
-# The overview figure with two groups of participants in each panel (see
-# participant_group_mapping() in the manuscript). Participant gender: women and men only
-# (non-binary, other, rather not say and missing answers are left out: too
-# few to plot). Preferred outcome: the party whose candidate the participant
-# wanted to win (2020: Biden / Harris vs. Trump / Pence; 2024: Harris vs.
-# Trump); "I don't care", "I'd rather not say" and missing answers are left out.
-stopifnot(all(c("Female", "Male") %in% sessions$gender))
+As additional visualizations, we show results split by participant demographics, including gender (Table \ref{tab:measures-by-gender}) and political affiliation (Table \ref{tab:measures-by-party}). 
+
+```{r group-measures-setup}
+# The main results by participant group: for each election, round and group,
+# the event expectation, the share of she and of they among pronoun
+# completions, and the she - he difference at pronoun 1 in Maze and SPR (SPR:
+# RT relative to the reader's own speed, as in the manuscript's figure). From
+# the manuscript's plotting data (expectations_by_ticket, cloze_codes, maze,
+# spr_region). Means with 95% bootstrap intervals over sessions; for the
+# differences, she and he sessions are resampled separately (pronoun 1 varies
+# between sessions).
+bootstrap_draws <- 2000
+bootstrap_interval <- function(statistic) {
+  draws <- replicate(bootstrap_draws, statistic(resample = TRUE))
+  tibble(estimate = statistic(resample = FALSE),
+         lower = quantile(draws, 0.025, names = FALSE), upper = quantile(draws, 0.975, names = FALSE))
+}
+resampled <- \(x, resample) if (resample) sample(x, replace = TRUE) else x
+mean_with_interval <- function(x) bootstrap_interval(\(resample) mean(resampled(x, resample)))
+difference_with_interval <- function(x, y) {
+  bootstrap_interval(\(resample) mean(resampled(x, resample)) - mean(resampled(y, resample)))
+}
+
+group_measure_levels <- c("P(female candidate wins)", "she (share of pronouns)", "they (share of pronouns)",
+                          "Maze: she - he (ms)", "SPR: she - he (ms)")
+group_measures <- function(session_groups) {
+  stopifnot(is.factor(session_groups$participants), !anyDuplicated(session_groups$session_id))
+  with_groups <- \(df) inner_join(df, session_groups, by = "session_id", relationship = "many-to-one")
+  by_cell <- \(df, measure, summarise_cell) {
+    df |>
+      with_groups() |>
+      nest(.by = c(study, round, participants)) |>
+      mutate(measure = measure, result = map(data, summarise_cell), n = map_int(data, nrow)) |>
+      select(-data) |>
+      unnest(result)
+  }
+  pronoun_rt_difference <- \(rt_column) \(cell) {
+    she <- cell[[rt_column]][cell$pro1_type == "she"]
+    he <- cell[[rt_column]][cell$pro1_type == "he"]
+    if (length(she) == 0 || length(he) == 0) return(tibble(estimate = NA_real_, lower = NA_real_, upper = NA_real_))
+    difference_with_interval(she, he)
+  }
+  bind_rows(
+    by_cell(filter(expectations_by_ticket, candidate_gender == "female"), group_measure_levels[1],
+            \(cell) mean_with_interval(cell$probability)),
+    by_cell(filter(cloze_codes, code == "she"), group_measure_levels[2], \(cell) mean_with_interval(cell$present)),
+    by_cell(filter(cloze_codes, code == "they"), group_measure_levels[3], \(cell) mean_with_interval(cell$present)),
+    by_cell(maze, group_measure_levels[4], pronoun_rt_difference("rt")),
+    by_cell(spr_region, group_measure_levels[5], pronoun_rt_difference("rel_rt"))
+  ) |>
+    mutate(measure = factor(measure, levels = group_measure_levels), round = factor(round, levels = c("pre", "post")))
+}
+
+# One column per election, one row per measure; x = round, one line per group.
+# A group with no she or no he sessions in a cell has no RT difference there,
+# so its point is missing.
+group_measures_figure <- function(measures, colours, shapes) {
+  dodge <- position_dodge(width = 0.3)
+  ggplot(measures, aes(x = round, y = estimate, colour = participants, shape = participants, group = participants)) +
+    geom_hline(data = filter(measures, str_detect(measure, "she - he")), aes(yintercept = 0),
+               colour = "grey70", linewidth = 0.3) +
+    geom_line(position = dodge, na.rm = TRUE) +
+    geom_pointrange(aes(ymin = lower, ymax = upper), position = dodge, size = 0.3, na.rm = TRUE) +
+    facet_grid(measure ~ study, scales = "free_y", switch = "y", labeller = label_wrap_gen(width = 18)) +
+    scale_x_discrete(labels = c(pre = "Pre", post = "Post")) +
+    scale_colour_manual(name = "Participants", values = colours) +
+    scale_shape_manual(name = "Participants", values = shapes) +
+    labs(x = NULL, y = NULL) +
+    theme_bw(base_size = 10) +
+    theme(strip.placement = "outside", strip.background.y = element_blank(), legend.position = "bottom",
+          panel.grid.minor = element_blank())
+}
+
+# Participant gender: women and men only (non-binary, other, rather not say and
+# missing answers are too few to plot). Party: Democrats, Republicans and
+# Independents (other / none / didn't say left out: 3--6% per wave).
+stopifnot(all(c("Female", "Male") %in% sessions$gender),
+          all(c("Democrat", "Republican", "Independent") %in% sessions$political_affiliation))
 gender_groups <- sessions |>
   filter(gender %in% c("Female", "Male")) |>
-  transmute(session_id, participants = factor(if_else(gender == "Female", "women", "men"),
-                                              levels = c("women", "men")))
-democratic_candidates <- c("Joe Biden", "Kamala Harris")
-republican_candidates <- c("Donald Trump", "Mike Pence")
-stopifnot(all(c(democratic_candidates, republican_candidates) %in% sessions$election_pref))
-preference_groups <- sessions |>
-  filter(election_pref %in% c(democratic_candidates, republican_candidates)) |>
-  transmute(session_id,
-            participants = factor(if_else(election_pref %in% democratic_candidates, "prefer Democrat", "prefer Republican"),
-                                  levels = c("prefer Democrat", "prefer Republican")))
-split_overview <- function(session_groups) {
-  overview_figure(panels_for_study("2020", session_groups), panels_for_study("2024", session_groups))
-}
+  transmute(session_id, participants = factor(if_else(gender == "Female", "women", "men"), levels = c("women", "men")))
+party_groups <- sessions |>
+  filter(political_affiliation %in% c("Democrat", "Republican", "Independent")) |>
+  transmute(session_id, participants = factor(political_affiliation, levels = c("Democrat", "Republican", "Independent")))
+party_colours <- c(Democrat = "#2B65A8", Republican = "#C23B30", Independent = "#8E8E8E")
+set.seed(2026)
+gender_measures <- group_measures(gender_groups)
+party_measures <- group_measures(party_groups)
 ```
 
-```{r overview-by-gender, fig.width=6.5, fig.height=5.8, out.width="100%", fig.align="center", fig.cap="TODO"}
-split_overview(gender_groups)
+```{r measures-by-gender, fig.width=6, fig.height=7.5, out.width="90%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+group_measures_figure(gender_measures, colours = c(women = "black", men = "grey55"), shapes = c(women = 19, men = 15))
 ```
 
-```{r overview-by-preference, fig.width=6.5, fig.height=5.8, out.width="100%", fig.align="center", fig.cap="TODO"}
-split_overview(preference_groups)
+```{r measures-by-party, fig.width=6, fig.height=7.5, out.width="90%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+group_measures_figure(party_measures, colours = party_colours, shapes = c(Democrat = 19, Republican = 15, Independent = 17))
 ```
 
-```{r spr-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="TODO"}
-# The SPR version of the manuscript's Maze pronoun 1 vs. pronoun 2 figure.
-# Wider than the overview figure's SPR range: the pronoun-2 intervals reach
-# about -145 and +115 ms (bootstrapped, so they shift a little between knits).
-pronouns_1_2_figure(plot_spr, spr_region, spr_region_pronoun_2, "rel_rt", "residual RT (ms)",
-                    y_limits = c(-175, 150))
+## Every cloze completion
+
+```{r cloze-responses-setup}
+# Every completion of the main cloze sessions plus those excluded only for a
+# nonsense completion (analysis/main_data/cloze_breakdown.rds), by what it
+# refers back with first: a co-referring pronoun (first_coref_pronoun, as in
+# the models), else the first referring expression (cloze_code).
+cloze_breakdown <- read_rds(here(data_loc, "cloze_breakdown.rds"))
+response_levels <- c("she", "he", "they", "hedged", "female candidate's name", "male candidate's name",
+                     "the office's title", "no reference", "nonsense (excluded)")
+referring_levels <- response_levels[1:7]
+cloze_responses <- cloze_breakdown |>
+  mutate(response_type = case_when(
+    cloze_nonsense ~ response_levels[9],
+    first_coref_pronoun != "none" ~ first_coref_pronoun,
+    cloze_code == "female_candidate_name" ~ response_levels[5],
+    cloze_code == "male_candidate_name" ~ response_levels[6],
+    cloze_code == "target_office_np" ~ response_levels[7],
+    .default = response_levels[8]
+  ) |> factor(levels = response_levels),
+  wave = factor(wave_label(study, round), levels = c("2020 pre-election", "2020 post-election",
+                                                     "2024 pre-election", "2024 post-election")))
+stopifnot(!anyNA(cloze_responses$response_type), !anyNA(cloze_responses$wave),
+          sum(!cloze_responses$cloze_nonsense) == nrow(cloze))
+```
+
+```{r cloze-response-rates, results = "asis"}
+# Share of each round's completions of each type (no party split).
+response_rates <- cloze_responses |>
+  count(wave, response_type, .drop = FALSE) |>
+  mutate(percent = as.character(round(100 * n / sum(n))), .by = wave)
+wave_totals <- count(cloze_responses, wave, .drop = FALSE)
+bind_rows(
+  transmute(wave_totals, wave, response_type = "Completions (N)", percent = as.character(n)),
+  mutate(response_rates, response_type = as.character(response_type))
+) |>
+  select(wave, response_type, percent) |>
+  pivot_wider(names_from = wave, values_from = percent) |>
+  kbl(format = "latex", booktabs = TRUE, linesep = "", caption = "PLACEHOLDER TODO", label = "cloze-response-rates",
+      align = "lrrrr", col.names = c("", "Pre", "Post", "Pre", "Post")) |>
+  add_header_above(c(" " = 1, "2020 (%)" = 2, "2024 (%)" = 2)) |>
+  row_spec(1, hline_after = TRUE) |>
+  kable_styling(latex_options = "HOLD_position", font_size = 9)
+```
+
+```{r cloze-referring-by-party, fig.width=6.5, fig.height=5, out.width="100%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+# Completions that refer to the office-holder (the first seven types): one
+# bar per party and round, split into the types. Rows: elections; columns:
+# parties; pre and post side by side. The stack runs feminine (bottom),
+# neutral (middle), masculine (top), so the feminine share starts at 0 and the
+# masculine share ends at 100% in every bar: both can be compared across
+# parties (along a row) and across rounds (adjacent bars) against an edge.
+# Colours: feminine orange (she, then the female candidate's name lighter),
+# neutral purple (they, hedged, the office's title, lighter in turn),
+# masculine green (the male candidate's name, then he); the hues are the
+# manuscript's pronoun colours. Party: Independents, other answers and no
+# answer are one group.
+lighter <- \(colour, amount) colorspace::lighten(colour, amount)
+# Bottom of the stack to top.
+referring_colours <- c(
+  "she" = pronoun_colors[["she"]], "female candidate's name" = lighter(pronoun_colors[["she"]], 0.5),
+  "they" = pronoun_colors[["they"]], "hedged" = lighter(pronoun_colors[["they"]], 0.35),
+  "the office's title" = lighter(pronoun_colors[["they"]], 0.65),
+  "male candidate's name" = lighter(pronoun_colors[["he"]], 0.5), "he" = pronoun_colors[["he"]]
+)
+stopifnot(setequal(names(referring_colours), referring_levels))
+party_groups_cloze <- c("Democrat", "Republican", "Independent / other")
+referring_by_party <- cloze_responses |>
+  filter(response_type %in% referring_levels) |>
+  mutate(party = factor(case_when(political_affiliation %in% c("Democrat", "Republican") ~ political_affiliation,
+                                  .default = party_groups_cloze[3]), levels = party_groups_cloze),
+         round = factor(as.character(round), levels = c("pre", "post")),
+         # geom_col stacks the last level at the bottom.
+         response_type = factor(as.character(response_type), levels = rev(names(referring_colours)))) |>
+  count(study, round, party, response_type) |>
+  mutate(share = n / sum(n), total = sum(n), .by = c(study, round, party))
+stopifnot(!anyNA(referring_by_party$round))
+bar_labels <- distinct(referring_by_party, study, round, party, total)
+
+ggplot(referring_by_party, aes(x = round, y = share, fill = response_type)) +
+  geom_col(width = 0.8, colour = "white", linewidth = 0.2) +
+  geom_text(data = bar_labels, aes(x = round, y = 1.02, label = str_c("N = ", total)), inherit.aes = FALSE,
+            vjust = 0, size = 2.5, colour = "grey30") +
+  facet_grid(study ~ party) +
+  scale_x_discrete(labels = c(pre = "Pre", post = "Post")) +
+  # Legend top to bottom in the stack's order.
+  scale_fill_manual(name = NULL, values = referring_colours, breaks = rev(names(referring_colours))) +
+  scale_y_continuous(name = "Share of completions that refer to the office-holder", labels = scales::percent,
+                     limits = c(0, 1.09), breaks = seq(0, 1, 0.25), expand = expansion(0)) +
+  labs(x = NULL) +
+  theme_bw(base_size = 9) +
+  theme(panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(),
+        strip.text.y = element_text(angle = 0, face = "bold"), strip.text.x = element_text(face = "bold"))
+```
+
+```{r spr-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+# The SPR version of the manuscript's Maze pronoun 1 vs. pronoun 2 figure,
+# from the SPR models' cell estimates (all within 400-700 ms).
+pronouns_1_2_figure(plot_spr, spr_cells, spr_pronoun_2_cells, "RT (ms)", y_limits = c(400, 700))
 ```
 
 # Model specifications
@@ -253,9 +560,13 @@ spec_years <- c("2020", "2024")
 read_both_years <- function(model) {
   map(set_names(spec_years), \(year) read_model_specification(str_c(model, "_", year, "_main")))
 }
-specified_models <- c("cloze_multinomial", "maze_pronoun_1", "maze_pronoun_2", "spr_pronoun_1", "spr_pronoun_2")
+expectation_models <- c("cloze_she_by_expectation", "cloze_they_by_uncertainty",
+                        "maze_pronoun_1_by_expectation", "spr_pronoun_1_by_expectation")
+specified_models <- c("cloze_multinomial", "maze_pronoun_1", "maze_pronoun_2", "spr_pronoun_1", "spr_pronoun_2",
+                      expectation_models)
 specifications <- map(set_names(specified_models), read_both_years)
 
+# The formula and family, to check that both years fitted the same model.
 formula_text <- function(specification) {
   str_c(deparse1(specification$formula$formula), "\nfamily: ", specification$formula$family$family)
 }
@@ -264,11 +575,11 @@ iwalk(specifications, \(by_year, model) {
   if (!identical(by_year[["2020"]]$prior, by_year[["2024"]]$prior)) stop(model, ": the years' priors differ")
 })
 
-# The fitted models' sizes must be the "In pronoun 1/2 models" counts of the
+# The fitted models' sizes must be the "Datapoints for ... model" counts of the
 # exclusion tables; if not, the fits are out of date with the data.
 model_count_rows <- tribble(
   ~model,              ~task,   ~row,
-  "cloze_multinomial", "cloze", "analysed_pronoun_1",
+  "cloze_multinomial", "cloze", "cloze_model",
   "maze_pronoun_1",    "maze",  "analysed_pronoun_1",
   "maze_pronoun_2",    "maze",  "analysed_pronoun_2",
   "spr_pronoun_1",     "spr",   "analysed_pronoun_1",
@@ -284,38 +595,38 @@ if (any(size_check$fitted != size_check$counted)) {
   stop("Fitted models' sizes differ from the counts in the exclusion tables; refit (fit_model.R)")
 }
 
-prior_parameter_order <- c("Intercept", "Fixed effects", "speed_c", "Item random-effect SDs",
-                           "Item random-effect correlations", "sigma (SD of log RT)")
-prior_table <- function(model, label) {
-  priors <- specifications[[model]][["2020"]]$prior |>
-    mutate(parameter = case_when(
-      class == "Intercept" ~ "Intercept",
-      class == "b" & coef == "" ~ "Fixed effects",
-      class == "b" ~ coef,
-      class == "sd" ~ "Item random-effect SDs",
-      class %in% c("cor", "L") ~ "Item random-effect correlations",
-      class == "sigma" ~ "sigma (SD of log RT)"
-    ),
-    prior = str_replace(prior, "^lkj_corr_cholesky", "lkj"),
-    category = str_remove(dpar, "^mu"))
-  if (anyNA(priors$parameter)) stop(model, ": no label for prior classes ", str_flatten_comma(unique(priors$class[is.na(priors$parameter)])))
-  priors <- priors |>
-    summarise(categories = str_flatten_comma(category[category != ""]), .by = c(parameter, prior)) |>
-    arrange(factor(parameter, levels = prior_parameter_order))
-  has_categories <- any(priors$categories != "")
-  columns <- if (has_categories) c("parameter", "prior", "categories") else c("parameter", "prior")
-  priors |>
-    select(all_of(columns)) |>
-    kbl(format = "latex", booktabs = TRUE, linesep = "", caption = str_glue("Priors: {label}"), label = str_c(model, "-priors"),
-        col.names = str_to_sentence(columns)) |>
-    kable_styling(latex_options = "HOLD_position")
+# Readable names for the brms coefficient names. Categorical (cloze) models
+# prefix each coefficient with its category ("mushe_round_c"); interactions
+# join coefficient names with ":".
+term_labels <- c(
+  Intercept = "Intercept",
+  round_c = "round (post vs. pre)",
+  speed_c = "reading speed",
+  pronoun_1she = "pronoun 1 she (vs. he)",
+  pronoun_1they = "pronoun 1 they (vs. he)",
+  pronoun_1_c = "pronoun 1 (she vs. he)",
+  pronoun_2_c = "pronoun 2 (she vs. he)",
+  mismatch_c = "mismatch (vs. match)",
+  partyRepublican = "Republican (vs. Democrat)",
+  partyIndependent = "Independent (vs. Democrat)",
+  partyotherDnoneDdidntsay = "other / none / didn't say (vs. Democrat)",
+  p_female_10 = "own P(female) (per 10 points)",
+  p_distance_10 = "own distance from even odds (per 10 points)"
+)
+readable_term <- function(term) {
+  category <- str_match(term, "^mu([a-z]+)_")[, 2]
+  pieces <- str_split(str_remove(term, "^mu[a-z]+_"), ":")
+  unknown <- setdiff(unlist(pieces), names(term_labels))
+  if (length(unknown) > 0) stop("No readable label for coefficient term(s): ", str_flatten_comma(unknown))
+  labels <- map_chr(pieces, \(piece) str_flatten(term_labels[piece], " $\\times$ "))
+  if_else(is.na(category), labels, str_c(category, " vs. he: ", labels))
 }
 
 coef_table <- function(model, label, scale) {
   by_year <- specifications[[model]]
   estimates <- map(spec_years, \(year) {
     by_year[[year]]$coefs |>
-      transmute(Term, "{year}" := sprintf("%.2f [%.2f, %.2f]", Estimate, lower, upper))
+      transmute(Term = readable_term(Term), "{year}" := sprintf("%.2f [%.2f, %.2f]", Estimate, lower, upper))
   }) |>
     reduce(\(a, b) full_join(a, b, by = "Term", relationship = "one-to-one"))
   if (anyNA(estimates)) stop(model, ": the years have different fixed effects")
@@ -325,21 +636,135 @@ coef_table <- function(model, label, scale) {
   }) |>
     reduce(\(a, b) full_join(a, b, by = "Term", relationship = "one-to-one"))
   bind_rows(estimates, sizes) |>
+    # Not escaped: the term labels use LaTeX for the interaction sign.
     kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrr", col.names = c("", spec_years),
-        label = str_c(model, "-fixed-effects"),
+        label = str_c(model, "-fixed-effects"), escape = FALSE,
         caption = str_glue("Fixed effects: {label}. Posterior mean [95\\% CrI], {scale}.")) |>
     row_spec(nrow(estimates), hline_after = TRUE) |>
     kable_styling(latex_options = "HOLD_position")
 }
 
-# Prints the formula, the priors and the fixed effects (results = "asis").
-model_specification <- function(model, label, scale) {
-  cat("\\begin{footnotesize}\n\\begin{verbatim}\n", formula_text(specifications[[model]][["2020"]]),
-      "\n\\end{verbatim}\n\\end{footnotesize}\n", sep = "")
-  cat(prior_table(model, label), "\n")
+# Selected contrasts from each model's round estimates (model_summaries.R),
+# one column per round (pre, post and the change; not pooled over rounds). `contrasts`: the contrasts to show (named by their
+# label in the round estimates: `.category` for cloze, `term` for RT), with the
+# row label for each. Cloze: ratios of each pronoun's odds to he's (as in the
+# manuscript); RT: ms.
+round_columns <- c("pre" = "Pre", "post" = "Post", "post - pre" = "Post $-$ pre")
+contrast_table <- function(model, label, contrasts) {
+  rows <- map(spec_years, \(year) {
+    summary <- models[[str_c(model, "_", year, "_main")]]
+    if (is.null(summary)) stop("No model summary for ", model, " ", year)
+    is_rt <- !is.null(summary$round_estimates_ms)
+    estimates <- if (is_rt) summary$round_estimates_ms else summary$round_estimates
+    if (is.null(estimates)) stop(model, " has no round estimates")
+    estimates <- mutate(estimates, contrast = if (is_rt) term else .category)
+    missing <- setdiff(names(contrasts), estimates$contrast)
+    if (length(missing) > 0) stop(model, ": no round estimates for ", str_flatten_comma(missing))
+    number <- if (is_rt) "%.0f" else "%.2f"
+    estimates |>
+      filter(contrast %in% names(contrasts), round %in% names(round_columns)) |>
+      transmute(contrast = factor(contrasts[contrast], levels = contrasts),
+                round = as.character(round),
+                value = sprintf(str_c(number, " [", number, ", ", number, "]"), Estimate, lower, upper)) |>
+      pivot_wider(names_from = round, values_from = value) |>
+      arrange(contrast) |>
+      mutate(study = year, unit = if_else(is_rt, "ms", "ratio"))
+  }) |>
+    list_rbind()
+  if (!setequal(setdiff(names(rows), c("contrast", "study", "unit")), names(round_columns))) {
+    stop(model, ": unexpected rounds ", str_flatten_comma(names(rows)))
+  }
+  unit <- unique(rows$unit)
+  stopifnot(length(unit) == 1, !anyNA(rows))
+  scale <- if (unit == "ms") "differences in ms" else "ratios of odds"
+  rows |>
+    select(contrast, all_of(names(round_columns))) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrr", escape = FALSE,
+        col.names = c("", round_columns), label = str_c(model, "-contrasts"),
+        caption = str_glue("Selected contrasts: {label}. Posterior mean [95\\% CrI], {scale}.")) |>
+    pack_rows(index = table(rows$study)) |>
+    kable_styling(latex_options = "HOLD_position", font_size = 9)
+}
+
+# The contrasts shown for each kind of model (see contrast_table()).
+cloze_contrasts <- c("she vs. he" = "she : he", "they vs. he" = "they : he",
+                     "hedged vs. he" = "hedged : he", "they vs. she" = "they : she")
+pronoun_1_contrasts <- c("he" = "he (predicted RT)", "she" = "she (predicted RT)", "they" = "they (predicted RT)",
+                         "she vs. he" = "she $-$ he", "they vs. he" = "they $-$ he")
+# Pronoun 2 in the nested coding: the mismatch effect, then whether pronoun
+# 2's gender matters within match pairs and within mismatch pairs (decided
+# 2026-11-20; replaces the pronoun 1 x pronoun 2 recoding, which was the same
+# model relabelled).
+pronoun_2_contrasts <- c("mismatch_c" = "mismatch $-$ match",
+                         "she - he (pronoun 2), match" = "she $-$ he (pronoun 2), match: she--she $-$ he--he",
+                         "she - he (pronoun 2), mismatch" = "she $-$ he (pronoun 2), mismatch: he--she $-$ she--he")
+
+# One contrast from a model's saved round estimates, as text for the prose:
+# "estimate [lower, upper]" in ms for RT models, as an odds ratio for cloze.
+# `contrast`: the term (RT) or category (cloze), as in the contrast tables.
+estimate_text <- function(model, year, contrast, round_name = "post - pre") {
+  summary <- models[[str_c(model, "_", year, "_main")]]
+  if (is.null(summary)) stop("No saved summary for ", model, " ", year)
+  is_rt <- !is.null(summary$round_estimates_ms)
+  estimates <- if (is_rt) summary$round_estimates_ms else summary$round_estimates
+  row <- filter(estimates, (if (is_rt) term else .category) == contrast, round == round_name)
+  if (nrow(row) != 1) stop(model, " ", year, ": expected one '", contrast, "' row for ", round_name, ", got ", nrow(row))
+  if (is_rt) sprintf("%.0f ms [%.0f, %.0f]", row$Estimate, row$lower, row$upper)
+  else sprintf("%.2f [%.2f, %.2f]", row$Estimate, row$lower, row$upper)
+}
+
+# Predictions of the pre-election models at a few values of the participant's
+# own expectation (expectation_estimates() in model_summaries.R): one column
+# per value. `terms`: the rows to show (named by their term), with labels.
+# Cloze: % of completions; RT: ms.
+expectation_columns <- list(
+  p_female = c("0.25" = "P(female) = .25", "0.5" = ".5", "0.75" = ".75"),
+  p_distance = c("0" = "|P(female) $-$ .5| = 0", "0.25" = ".25", "0.5" = ".5")
+)
+expectation_table <- function(model, label, terms, columns, unit) {
+  rows <- map(spec_years, \(year) {
+    estimates <- models[[str_c(model, "_", year, "_main")]]$expectation_estimates
+    if (is.null(estimates)) stop(model, " ", year, " has no expectation estimates (re-knit model_results.Rmd)")
+    missing <- setdiff(names(terms), estimates$term)
+    if (length(missing) > 0) stop(model, ": no expectation estimates for ", str_flatten_comma(missing))
+    if (!setequal(as.character(estimates$own_expectation), names(columns))) stop(model, ": unexpected expectation values")
+    scale_by <- if (unit == "%") 100 else 1
+    estimates |>
+      filter(term %in% names(terms)) |>
+      transmute(term = factor(terms[term], levels = terms), own_expectation = as.character(own_expectation),
+                value = sprintf("%.0f [%.0f, %.0f]", scale_by * Estimate, scale_by * lower, scale_by * upper)) |>
+      pivot_wider(names_from = own_expectation, values_from = value) |>
+      arrange(term) |>
+      mutate(study = year)
+  }) |>
+    list_rbind()
+  stopifnot(!anyNA(rows))
+  unit_in_caption <- if (unit == "%") "\\%" else unit
+  rows |>
+    select(term, all_of(names(columns))) |>
+    kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrr", escape = FALSE,
+        col.names = c("", columns), label = str_c(model, "-predictions"),
+        caption = str_glue("Predictions: {label}, at the participant's own expectation. ",
+                           "Posterior mean [95\\% CrI], {unit_in_caption}.")) |>
+    pack_rows(index = table(rows$study)) |>
+    kable_styling(latex_options = "HOLD_position", font_size = 9)
+}
+
+# Prints the formula (as text; the family is in the prose), the fixed effects
+# and, if given, the selected contrasts or the predictions at own expectation
+# (results = "asis"). Priors are stated in the text, not as tables (decided
+# 2026-11-19).
+model_specification <- function(model, label, scale, contrasts = NULL, expectations = NULL) {
+  cat("\n\n", form(specifications[[model]][["2020"]]$formula), "\n\n", sep = "")
   cat(coef_table(model, label, scale), "\n")
+  if (!is.null(contrasts)) cat(contrast_table(model, label, contrasts), "\n")
+  if (!is.null(expectations)) cat(do.call(expectation_table, c(list(model, label), expectations)), "\n")
 }
 rt_scale <- "log RT (exp() of a coefficient is a ratio of RTs)"
+# The participant's own P(female candidate wins), from their sliders.
+p_female_scale <- "own P(female) = (P(female candidate wins) $-$ .5) $\\times$ 10"
+p_distance_scale <- "own distance from even odds = |P(female candidate wins) $-$ .5| $\\times$ 10"
+rt_expectation_terms <- c("she vs. he" = "she $-$ he", "they vs. he" = "they $-$ he")
 ```
 
 ## Models of pronoun completions 
@@ -350,8 +775,10 @@ These models were run as categorical (multinomial) models, predicting the type o
 Intercept, b and sd both used normal(0, 1), cor was lkj(1). 
 
 ```{r spec-cloze, results = "asis"}
-model_specification("cloze_multinomial", "pronoun completions", "log-odds of each category vs. he")
+model_specification("cloze_multinomial", "pronoun completions", "log-odds of each category vs. he", cloze_contrasts)
 ```
+
+PLACEHOLDER TODO (Claude draft, edit). Where an interval includes no change, its bounds are the largest changes the data are compatible with. For *they* in 2020, the post-election change in the odds of *they* vs. *he* was `r estimate_text("cloze_multinomial", "2020", "they vs. he")` (an odds ratio), so the cloze data can't rule out anything from a drop of more than half to a near-quadrupling. For comparison, the odds of *she* vs. *he* changed by `r estimate_text("cloze_multinomial", "2020", "she vs. he")`.
 
 ## Models of RT (maze)
 
@@ -362,9 +789,18 @@ sd and sigma both used normal(0, .5)
 1st pronoun models use lkj(1)
 Including person-level RT absorbs the variance of different people reading at different speeds. 
 
-```{r spec-maze, results = "asis"}
-model_specification("maze_pronoun_1", "Maze, pronoun 1", rt_scale)
-model_specification("maze_pronoun_2", "Maze, pronoun 2", rt_scale)
+### Maze, pronoun 1
+
+```{r spec-maze-1, results = "asis"}
+model_specification("maze_pronoun_1", "Maze, pronoun 1", rt_scale, pronoun_1_contrasts)
+```
+
+PLACEHOLDER TODO (Claude draft, edit). In 2020, the they $-$ he difference changed by `r estimate_text("maze_pronoun_1", "2020", "they vs. he")` after the election. Changes larger than the interval bounds are unlikely, but they include changes of up to two-thirds of the she $-$ he change (`r estimate_text("maze_pronoun_1", "2020", "she vs. he")`), so the 2020 Maze data don't show that *they* was unaffected. In 2024, the they $-$ he change was `r estimate_text("maze_pronoun_1", "2024", "they vs. he")`, against `r estimate_text("maze_pronoun_1", "2024", "she vs. he")` for she $-$ he.
+
+### Maze, pronoun 2
+
+```{r spec-maze-2, results = "asis"}
+model_specification("maze_pronoun_2", "Maze, pronoun 2", rt_scale, pronoun_2_contrasts)
 ```
 
 ## Models of RT (SPR)
@@ -373,10 +809,169 @@ Self-paced reading is prone to noisy measurement and spillover effects (CITE). W
 
 Priors were the same as for maze, except for the intercept term which was normal(6.2, .5) to match the overall faster RT distribution. 
 
-```{r spec-spr, results = "asis"}
-model_specification("spr_pronoun_1", "SPR, pronoun 1", rt_scale)
-model_specification("spr_pronoun_2", "SPR, pronoun 2", rt_scale)
+### SPR, pronoun 1
+
+```{r spec-spr-1, results = "asis"}
+model_specification("spr_pronoun_1", "SPR, pronoun 1", rt_scale, pronoun_1_contrasts)
 ```
 
+PLACEHOLDER TODO (Claude draft, edit). In 2024, the SPR she $-$ he difference changed by `r estimate_text("spr_pronoun_1", "2024", "she vs. he")` after the election, so a change larger than about `r round(max(abs(unlist(filter(models$spr_pronoun_1_2024_main$round_estimates_ms, term == "she vs. he", round == "post - pre")[c("lower", "upper")]))))` ms in either direction is unlikely; the 2020 change was `r estimate_text("spr_pronoun_1", "2020", "she vs. he")`, and the 2024 Maze change `r estimate_text("maze_pronoun_1", "2024", "she vs. he")`. The they $-$ he changes were `r estimate_text("spr_pronoun_1", "2020", "they vs. he")` (2020) and `r estimate_text("spr_pronoun_1", "2024", "they vs. he")` (2024).
 
-# Robustness checks 
+### SPR, pronoun 2
+
+```{r spec-spr-2, results = "asis"}
+model_specification("spr_pronoun_2", "SPR, pronoun 2", rt_scale, pronoun_2_contrasts)
+```
+
+## Pre-election data by the participant's own expectation
+
+PLACEHOLDER TODO (what these models are; how to read them: one unit of own P(female) is 10 percentage points of the participant's own probability that the female candidate wins)
+
+### Pronoun completions: she vs. he
+
+```{r spec-expectation-she, results = "asis"}
+model_specification("cloze_she_by_expectation", "she vs. he by own expectation, pre-election",
+                    str_c("log-odds of she vs. he; ", p_female_scale),
+                    expectations = list(terms = c(overall = "P(she $|$ she or he)"),
+                                        columns = expectation_columns$p_female, unit = "%"))
+```
+
+### Pronoun completions: they vs. she or he
+
+```{r spec-expectation-they, results = "asis"}
+model_specification("cloze_they_by_uncertainty", "they vs. she or he by distance from even odds, pre-election",
+                    str_c("log-odds of they vs. she or he; ", p_distance_scale),
+                    expectations = list(terms = c(overall = "P(they)"),
+                                        columns = expectation_columns$p_distance, unit = "%"))
+```
+
+### Maze, pronoun 1
+
+```{r spec-expectation-maze, results = "asis"}
+model_specification("maze_pronoun_1_by_expectation", "Maze, pronoun 1 by own expectation, pre-election",
+                    str_c(rt_scale, "; ", p_female_scale),
+                    expectations = list(terms = rt_expectation_terms, columns = expectation_columns$p_female,
+                                        unit = "ms"))
+```
+
+### SPR, pronoun 1
+
+```{r spec-expectation-spr, results = "asis"}
+model_specification("spr_pronoun_1_by_expectation", "SPR, pronoun 1 by own expectation, pre-election",
+                    str_c(rt_scale, "; ", p_female_scale),
+                    expectations = list(terms = rt_expectation_terms, columns = expectation_columns$p_female,
+                                        unit = "ms"))
+```
+
+# Model results
+
+# Robustness model results
+
+<!-- Code and tables added 2026-11-19 from the adversarial-review to-do; captions and prose TODO (Veronica). -->
+
+```{r robustness-spec-setup}
+# The same specification tables as above, for the robustness models. Both
+# years again share a formula and priors (checked).
+robustness_models <- c("cloze_multinomial_party", "maze_pronoun_1_no_speed", "spr_pronoun_1_no_speed")
+specifications <- c(specifications, map(set_names(robustness_models), read_both_years))
+iwalk(specifications[robustness_models], \(by_year, model) {
+  if (formula_text(by_year[["2020"]]) != formula_text(by_year[["2024"]])) stop(model, ": the years' formulas differ")
+  if (!identical(by_year[["2020"]]$prior, by_year[["2024"]]$prior)) stop(model, ": the years' priors differ")
+})
+```
+
+## Pronoun completions adjusted for party
+
+```{r spec-cloze-party, results = "asis"}
+model_specification("cloze_multinomial_party", "pronoun completions, adjusted for party", "log-odds of each category vs. he",
+                    cloze_contrasts)
+```
+
+## Reading times without the reading-speed covariate
+
+### Maze, pronoun 1
+
+```{r spec-no-speed-maze, results = "asis"}
+model_specification("maze_pronoun_1_no_speed", "Maze, pronoun 1, no reading-speed covariate", rt_scale,
+                    pronoun_1_contrasts)
+```
+
+### SPR, pronoun 1
+
+```{r spec-no-speed-spr, results = "asis"}
+model_specification("spr_pronoun_1_no_speed", "SPR, pronoun 1, no reading-speed covariate", rt_scale,
+                    pronoun_1_contrasts)
+```
+
+## Stricter exclusions
+
+PLACEHOLDER TODO (why one stricter set: the main exclusions' thresholds were compromises; a set that adds back likely bots isn't a defensible alternative)
+
+```{r strictest-set-steps, results = "asis"}
+# Maze and SPR sessions the strictest set removes from the main (analysed)
+# set, each counted at the first criterion that removes it, so the rows add
+# up (analysis/models/robustness_lmer.R). Cloze isn't refitted: it has no
+# comprehension questions or RT window.
+strictest_criteria <- c(
+  comprehension_wrong = "A comprehension question answered wrong",
+  word_outside_window = str_glue("A critical-trial word outside {settings$rt_min}--{settings$rt_max} ms"),
+  sliders_all_zero = "Event sliders all at 0",
+  sliders_first = "Event sliders before the reading task"
+)
+strictest_set_steps <- read_rds(here("analysis", "models", "robustness", "strictest_set_steps.rds"))
+if (!setequal(levels(strictest_set_steps$step), c(names(strictest_criteria), "kept"))) {
+  stop("strictest_set_steps.rds criteria differ from the labels here (rerun analysis/models/robustness_lmer.R?)")
+}
+step_columns <- c("maze pre", "maze post", "spr pre", "spr post")
+strictest_counts <- strictest_set_steps |>
+  mutate(column = str_c(task, " ", round), n = as.character(n)) |>
+  select(study, step, column, n)
+main_counts <- strictest_set_steps |>
+  summarise(n = as.character(sum(n)), .by = c(study, task, round)) |>
+  transmute(study, step = "main", column = str_c(task, " ", round), n)
+step_rows <- bind_rows(main_counts, strictest_counts) |>
+  mutate(step = factor(as.character(step), levels = c("main", names(strictest_criteria), "kept"))) |>
+  pivot_wider(names_from = c(study, column), values_from = n, names_sep = " ") |>
+  arrange(step)
+stopifnot(!anyNA(step_rows))
+step_rows |>
+  mutate(label = c(main = "Analysed (main exclusions)", strictest_criteria, kept = "Strictest set")[as.character(step)]) |>
+  select(label, all_of(str_c("2020 ", step_columns)), all_of(str_c("2024 ", step_columns))) |>
+  kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrrrr", caption = "PLACEHOLDER TODO",
+      label = "strictest-set-steps", col.names = c("", rep(c("Pre", "Post"), 4))) |>
+  add_header_above(c(" " = 1, "Maze" = 2, "SPR" = 2, "Maze" = 2, "SPR" = 2)) |>
+  add_header_above(c(" " = 1, "2020" = 4, "2024" = 4)) |>
+  row_spec(c(1, 5), hline_after = TRUE) |>
+  row_spec(6, bold = TRUE) |>
+  kable_styling(latex_options = "HOLD_position", font_size = 9)
+```
+
+PLACEHOLDER TODO (results on the strictest set; these estimates are lmer placeholders for brms refits)
+
+```{r strictest-set-results, results = "asis"}
+# The pronoun-1 models' pronoun x round interactions on the strictest set, as
+# lmer approximations (by-item intercepts only; analysis/models/robustness_lmer.R).
+# Log RT, estimate [95% Wald interval]; a dagger marks a singular fit (item
+# variance estimated at 0).
+robustness_lmer <- read_rds(here("analysis", "models", "robustness", "robustness_lmer.rds")) |>
+  filter(set == "high_attention_task_first")
+result_columns <- c("maze 2020", "maze 2024", "spr 2020", "spr 2024")
+strictest_results <- robustness_lmer |>
+  mutate(column = str_c(task, " ", study),
+         cell = str_c(sprintf("%.2f [%.2f, %.2f]", Estimate, lower, upper), if_else(singular, "$^\\dagger$", "")))
+stopifnot(setequal(strictest_results$column, result_columns), nrow(strictest_results) == 2 * length(result_columns))
+bind_rows(
+  distinct(strictest_results, column, rows) |> transmute(term = "Datapoints", column, cell = as.character(rows)),
+  select(strictest_results, term, column, cell)
+) |>
+  mutate(term = c("Datapoints" = "Datapoints", "she vs. he x round" = "she vs. he $\\times$ round",
+                  "they vs. he x round" = "they vs. he $\\times$ round")[term]) |>
+  pivot_wider(names_from = column, values_from = cell) |>
+  select(term, all_of(result_columns)) |>
+  kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, align = "lrrrr",
+      caption = "PLACEHOLDER TODO (lmer approximations, log RT; $^\\dagger$ singular fit)", label = "strictest-set-results",
+      col.names = c("", "2020", "2024", "2020", "2024")) |>
+  add_header_above(c(" " = 1, "Maze" = 2, "SPR" = 2)) |>
+  row_spec(1, hline_after = TRUE) |>
+  kable_styling(latex_options = "HOLD_position", font_size = 9)
+```

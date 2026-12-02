@@ -47,7 +47,11 @@ read_fit <- function(label) read_rds(here(mod_loc, str_c(label, "_main.rds")))
 ```{r save-summaries}
 # One folder per model in analysis/models/summary/<model>/: coefs.rds (Term,
 # Estimate, lower, upper), round_estimates.rds and formula.rds; for RT models
-# also round_estimates_ms.rds. Read them with read_model_summary(). For the
+# also round_estimates_ms.rds; cell_estimates.rds (each condition x round on
+# the response scale, for the manuscript's figures; read with
+# read_cell_estimates()); for pre-election models by own expectation,
+# expectation_estimates.rds instead of the round and cell estimates. Read them with
+# read_model_summary(). For the
 # supplement's model specifications, also prior.rds (the priors set in
 # model_specs.R; brms's defaults left out) and data_size.rds (observations and
 # items fitted); read them with read_model_specification().
@@ -57,9 +61,19 @@ do_model <- function(file) {
   out_dir <- here(summary_loc, model)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   coef_summary(fit) |> write_rds(here(out_dir, "coefs.rds"))
-  round_estimates(fit, "linpred") |> write_rds(here(out_dir, "round_estimates.rds"))
-  if (model_kind(model) %in% rt_model_kinds) {
-    round_estimates(fit, "epred") |> write_rds(here(out_dir, "round_estimates_ms.rds"))
+  # Pre-election-only models (by the participant's own expectation) have no
+  # round term, so no round estimates; check the name and the fit agree.
+  if (is_pre_election_model(model) == ("round_c" %in% names(fit$data))) {
+    stop(model, ": name and round term disagree (see is_pre_election_model())")
+  }
+  if (is_pre_election_model(model)) {
+    expectation_estimates(fit) |> write_rds(here(out_dir, "expectation_estimates.rds"))
+  } else {
+    round_estimates(fit, "linpred") |> write_rds(here(out_dir, "round_estimates.rds"))
+    cell_estimates(fit) |> write_rds(here(out_dir, "cell_estimates.rds"))
+    if (model_kind(model) %in% rt_model_kinds) {
+      round_estimates(fit, "epred") |> write_rds(here(out_dir, "round_estimates_ms.rds"))
+    }
   }
   fit$formula |> write_rds(here(out_dir, "formula.rds"))
   as_tibble(fit$prior) |>
@@ -98,7 +112,7 @@ compare_tasks <- function(spec, study) {
   print(kable(estimates))
 }
 
-for (spec in c("pronoun_1", "pronoun_2")) for (study in c("2020", "2024")) compare_tasks(spec, study)
+for (spec in c("pronoun_1", "pronoun_2", "pronoun_pair", "pronoun_1_no_speed")) for (study in c("2020", "2024")) compare_tasks(spec, study)
 ```
 
 ```{r show-models, results = "asis"}
@@ -107,13 +121,17 @@ show_model <- function(file) {
   label <- str_remove(file, "_main\\.rds$")
   cat("\n\n# ", label, "\n\n", sep = "")
 
-  print(plot_predictions(fit, title = label))
+  if (is_pre_election_model(label)) {
+    cat("\n\nPre-election data only, by the participant's own expectation: coefficients only.\n")
+  } else {
+    print(plot_predictions(fit, title = label))
 
-  cat("\n\n**Before and after the election**\n")
-  print(kable(round_estimates(fit, "linpred"), digits = 2))
-  if (model_kind(label) %in% rt_model_kinds) {
-    cat("\n\n**Before and after the election, in ms**\n")
-    print(kable(round_estimates(fit, "epred"), digits = 0))
+    cat("\n\n**Before and after the election**\n")
+    print(kable(round_estimates(fit, "linpred"), digits = 2))
+    if (model_kind(label) %in% rt_model_kinds) {
+      cat("\n\n**Before and after the election, in ms**\n")
+      print(kable(round_estimates(fit, "epred"), digits = 0))
+    }
   }
 
   cat("\n\n**Coefficients**\n")

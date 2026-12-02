@@ -25,7 +25,7 @@ source(here("shared", "common_schema.R"))
 
 round_levels <- c("pre", "post")
 set_levels <- c("main", "comprehension", "strict_timing", "high_attention", "no_us_exclusion",
-                "all_pronoun_clozes", "task_first", "original")
+                "all_pronoun_clozes", "task_first", "original", "high_attention_task_first")
 
 default_analysis_settings <- list(
   # RT window (ms): what counts as "too fast" / "too slow".
@@ -188,7 +188,13 @@ load_analysis_data <- function(settings = default_analysis_settings) {
     # a pronoun referring to the office-holder (robustness, decided 2026-10-08).
     all_pronoun_clozes = filter(sessions, !excl_main_without_nonsense, !step_7_cloze_nonsense | has_target_pronoun),
     task_first = filter(sessions, !excl_main, task_order == "task_first"),
-    original = filter(sessions, !excl_task_original)
+    original = filter(sessions, !excl_task_original),
+    # The strictest set: high_attention sessions that also did the task
+    # before the sliders (robustness, decided 2026-11-20).
+    high_attention_task_first = filter(
+      sessions, !excl_main, !is_reading | comprehension_correct, !any_word_outside_window,
+      !sliders_all_zero, task_order == "task_first"
+    )
   ) |>
     map(\(df) df$session_id)
   stopifnot(identical(names(session_sets), set_levels))

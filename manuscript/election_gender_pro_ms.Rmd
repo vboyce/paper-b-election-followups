@@ -1,7 +1,7 @@
 ---
 title             : |
-  | TODO
-shorttitle: TODO
+  | Bias against she in pronoun processing and production: the cases of the 2020 and 2024 US elections
+shorttitle: Bias against she
 author: 
   - name          : "Veronica Boyce"
     affiliation   : "1"
@@ -20,7 +20,9 @@ authornote: |
   Use of generative AI: TODO
 
 abstract: |
-  TODO
+  some general thing about language and gender 
+  prior work has suggested that she pronouns are underproduced and harder to comprehend relative to the likelihood that the person in a politic office will be female (ugh awkward sentence)  the relevance / ecological validity/ is increased when the materials are about a real person
+  we collected event expectations, production and comprehension data from participants before and after the 2020 and 2024 US elections to probe how use of diffferent pronouns changes when the office holders gender is probabilistic (pre-election) versus known (post-election) (total N = todo). Consistent with vdm, productions of she pronouns were substantially under produced relative to event expectations, and she pronouns were slower to comprehend. [More results]  [some takeaway]
 
 keywords          : TODO
 bibliography      : gender-politics-pro.bib
@@ -67,6 +69,8 @@ library(cowplot)
 rstan_options(auto_write = TRUE)
 options(mc.cores = parallel::detectCores())
 theme_set(theme_bw())
+# Reading saved model summaries (the figures' model estimates, the numbers in the text).
+source(here("analysis", "models", "model_summaries.R"))
 
 
 library(ggtext)
@@ -141,13 +145,25 @@ axis_lines_under_data <- function(linewidth = 10 / 22) {
   )
 }
 
-# `mapping`: extra aesthetics for both layers (the split figures' participant groups).
-# Every data panel is drawn with this, so it also draws the axes first.
-line_with_errorbars <- function(dodge = position_dodge(width = .2), mapping = NULL) {
+# The event-expectation panels have no model: sample means with 95%
+# bootstrap intervals. Draws the axes first.
+line_with_errorbars <- function(dodge = position_dodge(width = .2)) {
   list(
     axis_lines_under_data(),
-    stat_summary(mapping = mapping, fun.data = "mean_cl_boot", geom = "pointrange", position = dodge),
-    stat_summary(mapping = mapping, fun = "mean", geom = "line", position = dodge)
+    stat_summary(fun.data = "mean_cl_boot", geom = "pointrange", position = dodge),
+    stat_summary(fun = "mean", geom = "line", position = dodge)
+  )
+}
+# Every other data panel draws a model's estimates (decided 2026-11-20, so the
+# figures match the models reported in the text): each cell's estimate
+# (`Estimate`) with its 95% CrI (`lower`, `upper`), from model_cells(). Draws
+# the axes first. show.legend = TRUE: a key for every pronoun in the colour
+# scale, even one a panel has no cell for (they in the pronoun-2 panels).
+line_with_intervals <- function(dodge = position_dodge(width = .2)) {
+  list(
+    axis_lines_under_data(),
+    geom_pointrange(aes(ymin = lower, ymax = upper), position = dodge, show.legend = TRUE),
+    geom_line(position = dodge, show.legend = TRUE)
   )
 }
 
@@ -181,74 +197,46 @@ n_participants <- function(year, wave, which_task = NULL) {
 
 
 
-# Intro (take 2)
+# Introduction
 
-## (hook) 
-
+[hook]
 Language, thought, and the external world all influence each other. Both understanding and producing language involve real-time mental processes that are affected by a number of sources of information, including local context such as the visual environment or what was just said, but also expectations based on linguistic and world knowledge accumulated over a longer time frame [@ryskin2021]. Language use is characterized by integration across different information sources. Expectations can change rapidly as the world changes, for example, word frequencies and semantic associations changed in the wake of the COVID-19 pandemic [@kleinman2022]. Language is a way of communicating about the world, and linguistic corpora demonstrate that language embeds cultural and social information, including information about gendered associations and stereotypes [@lewis2020a; @charlesworth2022; @caliskan2017]. 
 
 Gender is an interesting case study for the relation between world knowledge and linguistic usage, as social gender is a salient feature of the world, and is marked linguistically. In English, which uses natural gender, one place gender is marked is with 3rd-person singular pronouns. Pronouns provide a case for studying how different competing sources of information combine to affect production or processing. 
 
-There is a long history of discussing gender and language, and how gendered language and the role of gender in society interrelate. Gendered pronouns have been studied from many different angles, but one approach is to understand what pronouns mean by studying how people produce, process, and interpret different pronouns in different contexts. Some early work on pronoun usage was around the production and interpretation of (so-called) generic "he"; production and interpretation studies both showed that he was comprehended as masculine, and was not produced in co-reference to probabilistically-female indefinite referents [@martyna1978; @gastil1990]. The more contemporary locus might be around the meaning of singular "they". 
-
-<!--In particular, there are questions about whether they functions as a neutral pronoun; i.e. one providing no additional gender information about the co-referent, or whether it is biased; i.e. used or interpreted asymmetrically. Similarly, one may wonder whether he and she are symmetric in their usage and interpretation with regard to the gendered information. In the past, when \textit{he} was claimed to be a generic pronoun (in addition to the masculine pronoun), the prescriptivism treated he as asymmetric to she, but studies on usage belied this, given that he tended to be interpreted as masculine, and also not produced for "generic" conditions where the probabilistic gender was feminine. Instead, the "generic" usage of he is likely linked to the larger androcentrism issue where man is a more prototypical person than woman (not just linguistically). -->
-
-The speed at which gendered pronouns are read depends gradiently on the gender of their co-referent; with pronouns that match the stereotypical or categorical gender being faster to process than pronouns that mismatch the gender.[@khan2026; @wen; @doherty2017; @reali2015] with longer RTs when a pronoun mismatches a categorical or strongly stereotyped referent than when a pronoun mismatches are more weakly gendered referent, than when the pronoun matches the referent.  However, the gender of noun phrases can be probabilistic, as with first names or occupations that are associated or gender-stereotyped, but not definitionally associated with one gender. This creates of continuum of different degrees of gender association, and pronoun processing is sensitive to the gradation. That is, in some studies, he is read more slowly with a somewhat-feminine-coded name than a gender-neutral name, but not as slowly as with a strongly-feminine coded name. Similar gradients have been found for she/he pronouns using ERP responses in EEG recordings. Gendered pronouns are also studied using ERP, with studies reporting N400 and or P600 effects to pronouns that mismatch gendered expectations compared to those that match [@porkert2024; @canal2015; @osterhout1997]. Pronoun mismatch effects with gender-stereotyped occupation are also found with children Increased reading times for pronouns that mismatch with gender stereotyped role nouns are also found in 8-12 yo children [@johnson].
-
-
-For singular they, We don't totally know what to make of these, because the interpretation of specific ERP patterns is controverisial [cite], which complicates the interpretation of studies using ERP to understand singular they [@leventhal; @chen; @morris2026; @prasad2020a]. singular they RT; @foertsch1997 found (at the time) that in generic cases, they had similar RT to a stereotype matching pronoun, and was read faster than a gender-stereotype-mismatching pronoun. When used to corefer to a more specified person, the speed with which they was processed was in between the speed for a matching gendered pronoun and a mismatching gendered pronoun. However, they usage has changed over the past 25 years, and so these patterns may have changed as well. 
-
-Acceptability (offline) measures for singular they with gradient gender [@doherty2017 -- reread!], but online measures show unclear patterns of when they is accepted. 
-On the production side, people produce ...TODO is there literature on this?
-
-
-Gender expectations are a probabilistic contributor to pronoun interpretation that can sometimes outweight form-based preferences [@kaiser2025]
-
-Most of this work uses artificial stimuli that are out of context or have limited fictional context, so it is less clear how this transfers to real-world contexts with richer knowledge or expectations about the gender of a particular referent. 
-
-
-
-## * But often studied in contrived materials with low stakes to create the referential uncertainty. One place where this uncertainty occurs in the real world is in the context of future world events, most notably elections. [Prior election work] Language use around elections both has relevance to understanding the language processing and understanding how language interacts with a changing world. 
-
-@johns2019 suggests that the effects of mismatching pronouns may be greater for real-life referents (public figures) rather than the out-of-context, fictional names or occupations used in much gender pronoun research. 
-
-The majority of studies on the production and interpretation of gendered pronouns use fictional set-ups, with only a few studies using real-world referents. Specific real-world referents tend to be individuals of known gender as in CITE but real-world descriptions can also be used to assess the use of pronouns with nouns that have only probabilistic gender. In particular, uncertainty over the future creates this probabilistic state when a certain NP refers to one of multiple people with certain probabilities.
-
-@vondermalsburg2020 used the 2016 US presidential election to test gendered pronouns co-referring to the "next US president" who in the lead up to the election was a noun with probabilistic gender, that could be tracked via expectations about who would win the election (via polls, prediction markets, and individual elicitations). They found that .... 
-After the election, the gender of the "next US president" shifted to being categorically male, and both production and processing shifted accordingly. [also something something france; UK]
-
-@pozniak2021 (review for FR elections mayoral elections)
-More recent US presidential elections have also featured major party candidates of multiple genders, thus again setting up situations where in the lead-up to the election, the phrase "the next US president" or "the next US Vice President" carries uncertain and probabilistic gender. In the case of presidents and vice presidents, there is both the in the moment real-world probability (or the mental probability of the participant), as well as potential cultural and linguistic biases around the gender of a president or more generally, the gender of a newsworthy person. At the time of each election, in the US, the only office holders of that office had been male. 
-
-Elections provide a rare case where there are gender-unknown referents who can come from a small pool of options with shared probabilities. 
-
-
-## * Language is changing -- even since 2016 ... dictionaries and style guides have become more accepting of singular they. These topics have shown up in cultural discourse. And usage is changing. 
+There is a long history of discussing gender and language, and how gendered language and the role of gender in society interrelate. Gendered pronouns have been studied from many different angles, but one approach is to understand what pronouns mean by studying how people produce, process, and interpret different pronouns in different contexts. Some early work on pronoun usage was around the production and interpretation of (so-called) generic "he"; production and interpretation studies both showed that he was comprehended as masculine, and was not produced in co-reference to probabilistically-female indefinite referents [@martyna1978; @gastil1990]. The more contemporary locus might be around the meaning of singular "they" [cite?]. 
 
 Language is always changing, but questions of gendered language have recieved attention as part of changing usage and efforts to encourage gender fair language in many countries [cite, @vaneyk2025; @sczesny2016]. In the US, the locus of change (and controversy) has been around singular they. Usage on they is evolving beyond its historical singular use as a gender neutral indefinite in quantified contexts to also be used as a personal pronoun for non-binary individuals and an a gender-neutral universal, referring to people of any or unknown gender [@saguy2022; @batistadacosta2024]. Many dictionaries and style guides have updated their approach to singular they within the past 10 years, reflecting shifting norms, but also changing the language people are exposed to. 
 
 There is a sizeable history substantial psycholinguistic work addressing singular they [@bradley2019; @ackerman2019; @strahan2008; @sanford2007; @ye2026; @kesan; @foley2024; @konnelly2020], but this does not consider real world referents
 
+<!-- framed as gender bias & subjective belief (thought & language)
 
-<!-- There is a rich literature looking at the processing of gendered pronouns. Binary gender mismatches elicit slowdowns for he used for feminine referents and she for masculine referents (magnitude?), with the scale of mismatch penalty determined by the strength of the genderedness (categorical, stereotype, mild stereotype). Work on singular they suggests that they is most easily processed when the antecedent is less known or less gendered. As rates of singular they change over time, there may be differences in the processing and acceptability of they over time and between individuals. -->
+are the language biases completely mediated by the real world
+
+I want to make a more usage-meaning based argument (uncertainty).-->
+
+[lit review]
+People take longer to read a gendered pronoun that mismatches the gender of its antecedent noun; whether the noun is a definitionally gendered noun (mother, brother), or a stereotypically gendered name (Mary, Brian) or occupation (construction worker, nurse) [@khan2026; @wen; @doherty2017; @reali2015; @johnson]. The size of the reading time penalty varies based on the strength of the gender association, with more strongly gendered nouns leading to higher reading time penalties when the pronoun mismatches the expected gender than for nouns with weaker gender associations [cites -- which of previous?]. 
+
+Some of the same patterns have also been found in the ERP literature, although interpretation is complicated by the lack of consensus on when to expect and interpret different measures [@porkert2024; @morris2026; @canal2015; TODO unread, not in .bib: Tanner & Van Hell 2014; Kluender 2021]. Pronouns that mismatch strongly gendered nouns tend to elicit a p600 [@osterhout1997; @canal2015; @johns2019; @morris2026; Chen et al. 2021 CUNY abstract — not in .bib], although some studies find frontal negativity instead or in addition [@morris2026; @canal2015; @leventhal; Chen et al. 2021 CUNY abstract; TODO unread, not in .bib: Nieuwland 2014]. Definitionally gendered nouns produce stronger mismatch effects than stereotyped nouns [@osterhout1997; @canal2015].
+
+Singular they has no RT penalty compared to other pronouns when the nouns has no or little gender stereotype. For strongly gendered and definite referents, they is faster to process than a gender-mismatched pronoun, but potentially does incur a slowdown relative to a gender-matched pronoun, although studies are not consistent [@foertsch1997, @doherty2017]. Singular they used in co-reference to a gendered antecedent may produce an ERP result that is smaller than the mismatching gendered pronoun effect, but the magnitude of this effect is not consistent across studies [@morris2026; @leventhal; Chen et al. 2021 CUNY abstract]
+
+Fewer studies consider the production of pronouns. @gardner found that pronouns coreferring to first names generally track the probabilistic gender of the name, but with she underproduced relative to the portion of women with each name. @gardner last names led to an large majority of he completions. @martnya found that neutral and masculine nouns in generic contexts led to production of he pronouns, while feminine stereotyped nouns got she. 
+
+Psycholinguistics stimuli used in most studies of gender pronouns are made up fictional texts that use gendered cues such as name or occupation to create referents with probabilistic gender associations. However, @johns2019 suggests that the effects of mismatching pronouns may be greater for real-life referents (public figures) rather referents with just first names. Another way of getting referents of unknown, but probabilistic, gender is during elections where candidates of different genders are running against each other. Thus, depending on the chances of each candidate winning, the gender of the noun "next President" has an expected probabilistic gender. For high profile elections, candidates are in the news as are polling results, so expectations are at least somewhat shared. 
+
+Using the 2016 US Presidential election, @vondermalsburg2020 tested how event expectations about who would be the next President lined up with production and comprehension of pronouns co-referring to the next President. They found that while people's event expectations slightly favored Clinton (a female next President, in line with polling at the pre-election period), she pronouns were produced less often than he pronouns, and they pronouns were produced frequently. In fact, as the probabilities fluctuated over the summer and fall leading up to the election, he versus they pronoun productions tracked the fluctuation, while she pronouns stayed rare. Comprehension showed a similar bias against she, with she taking much longer to read than either he or they. The 2017 UK general election provided another natural experiment, as Theresa May (ran for re-election? idk what happened). Both before and after the election, the probability of a female Prime Minister (May) was above 80% in polls, but pre-election, they was more commonly produced than she. With these higher expectations (and a history of female heads of government), she was read faster than he, but still slower than they [@vondermalsburg2020]. After both elections, production rates changed quickly, while pronoun processing may have lagged. 
+
+A bias against producing feminine forms even when the officeholder was expected to be female was also found in reference to French mayors in Paris and Marseille in the 2020 mayoral elections [@pozniak2021]. Individuals who placed more expectation on female candidates were more likely to produce feminine forms (names of female candidates, la maire, or elle) than individuals who expected male candidates to win, but there was still an overall discrepancy between reported probabilities and linguistic productions. 
+
+The last two US Presidential elections have also included high profile races between candidates of multiple genders, providing additional opportunities to measure how expectations about gender map onto linguistic pronoun production and processing and how rapidly production and processing change after the election when the gender of the future office holder becomes known. In 2020, the Vice Presidency was contested between (Democrat) Kamala Harris and (Republican) Mike Pence, and Harris won, countering the cultural associations of men with political offices and the US's history of male Vice Presidents. In 2024, the Presidency was contested by Harris (the sitting VP) and Donald Trump, with Trump winning the election which was considered to be very close prior to the election. Here we present experiments modeled on @vondermalsburg2020 using the 2020 and 2024 elections as natural experiments to study the role of gender expectations on the processing and production of pronouns for real-world referents. 
+
+[pre-shadow]  Our results generally replicate the findings of @vondermalsburg2020, and provide evidence that changing world events can rapidly override cultural and linguistic defaults in on-line language processing. [come back to this when we write the abs]
 
 
 
-<!-- When pronouns are used and accepted in third person singular contexts (he, she, they) seems to depend both on the gendered-ness of the referent and the known-ness of the referent. The more known the referent is (real person, fictional first name, specific role noun, generic like every student) the more a gender-matching pronoun is expected and the stronger the mismatch is. This also correlates with a gradient in when they is accepted; the more known the referent, the less they is accepted for a strongly binary-gendered co-referent. Additionally, the acceptability of he, she or they also depends on the gender of the referent, even when the gender is not categorical, but probabilistic like a student among a group, or a role noun that refers to a group of known gender composition. Thus, if a group is predominantly (thought to be) of one gender, using a matching gendered pronoun is more accepted than if the group is thought to be more evenly gendered. -->
-
-
-
-
-
-
-
-## here we
-
-Here we present two follow-ups to @vondermalsburg2020 taking place immediately before and after the 2020 and 2024 US Presidential elections. In 2020, there were major party candidates of multiple genders for the office of Vice President (Kamala Harris and Mike Pence). In 2024, there were major party candidates of multiple genders for the office of President (Kamala Harris and Donald Trump). Each of these elections provided an additional opportunity to study how beliefs about the world interact with linguistic knowledge in the production and processing of gendered pronouns. Our results generally replicate the findings of @vondermalsburg2020, and provide evidence that changing world events can rapidly override cultural and linguistic defaults in on-line language processing. [bleh]
-
-* election is a short time period shift, so pre-post comparison shows how world knowledge interacts with linguistic biases. This is especially true in 2020, where the world event countered the linguistic/stereotypical biases so is a strong test of the sensitivity to the flip. 2024 serves more as a replication of 2016 given specific office and the eventual election outcome, but with different expectations, and of course, a different time and culture (while there had not been a female President, there was at the time a female VP and presuably other cultural trends.) 
-
-These follow up election results further the picture both because there are ongoing changes in language evolution (in particular increasing use and acceptance of singular they), and because the 2020 election in particular provides a case where the winning candidate was a women, so the gender of the candidate resolved to the less-historically-common option. Post election results there pit the long-standing (vice) president -- man/he association against the real world outcomes of late 2020. It also provides another case of how processing of they works for both gender known and gender-probabilistic referents. 
 
 
 ```{r method-overview, out.width="95%", fig.align="center", fig.cap="TODO"}
@@ -263,7 +251,7 @@ knitr::include_graphics(here("manuscript", "method-figure", "method_overview.pdf
 
 Elections provide a naturally occurring experiment where there is a well-known position with undefined gender when there are candidates of different genders with substantial chances of winning. Over a short period of time around election night, beliefs change rapidly when the election is called, and this shift can affect linguistic productions and processing. As was seen in @vondermalsburg2020, linguistic signals track the event expectations, but also have their own biases. However, in 2016, the president=man historic trend was not overturned, and so the post-election data reflected an alignment between the long-run trend and the recent world events. The 2020 and 2024 elections provided additional opportunities to study the relationship between event probabilities and lingustic usage, and in the case of 2020, to look at how language patterns responded after the election of the US's first female Vice President. 
 
-For both election years, we collected one wave of pre-election data shortly prior to Election Day and one wave of post-election data shortly after the election was called. Participants each completed one linguistic task and gave their expectations about who would be the next (Vice) President (Fig TODO). The linguistic tasks were either production or comprehension. The production task was completing a sentence about the (Vice) President, which we then coded for pronoun completions on. The comprehension task involved reading a three sentence vignette about what the next (Vice) President would do, which involved two pronominal co-references to the office holder. Participants either completed the comprehension task in the self-paced reading paradigm where they press a button to see the next word(used in @vondermalsburg2020) or in the newer A-maze paradigm where they have to choose which of two words is the next word (citations). Both SPR and A-maze generate word-by-word reaction times that are reflective of processing effort, but A-maze tends to be slower which magnifies and localizes processing effects [cites]. 
+For both election years, we collected one wave of pre-election data shortly prior to Election Day and one wave of post-election data shortly after the election was called. Participants each completed one linguistic task and gave their expectations about who would be the next (Vice) President (Fig TODO). The linguistic tasks were either production or comprehension. The production task was completing a sentence about the (Vice) President, which we then coded for pronoun completions on. The comprehension task involved reading a three sentence vignette about what the next (Vice) President would do, which involved two pronominal co-references to the office holder. Participants either completed the comprehension task in the self-paced reading paradigm where they press a button to see the next word(used in @vondermalsburg2020) or in the newer A-maze paradigm where they have to choose which of two words is the next word (citations). Both SPR and A-maze generate word-by-word reaction times that are reflective of processing effort, but A-maze tends to be slower which magnifies and localizes processing effects [@boyce2020; @boyce2023], so we focus on the A-maze results, while also reporting the SPR results. 
 
 Following @vondermalsburg2020, We limited the experiment to native English speaking US citizen residing in the US. Populations across the prior 2016 results, 2020 results, and 2024 results is not directly comparable given shifts in the populations of crowd-sourcing platforms and our switch to Prolific for 2024. After exclusions (see Methods, see SI), we had `r n_participants("2020", "pre")` participants for pre-election 2020, `r n_participants("2020", "post")` for post-election 2020, `r n_participants("2024", "pre")` for pre-election 2024, and `r n_participants("2024", "post")` for post-election 2024. 
 
@@ -315,7 +303,7 @@ expectation_line_labels <- tribble(
 # Gap between a line and its label, in probability units.
 label_offset <- 0.15
 # Labels sit midway between the rounds: above the higher line, below the lower.
-plot_exp <- function(df, y_title, year, line_mapping = NULL) {
+plot_exp <- function(df, y_title, year) {
   labels <- df |>
     summarize(probability = mean(probability), .by = c(round, candidate_gender)) |>
     summarize(midpoint = mean(probability), .by = candidate_gender) |>
@@ -327,7 +315,7 @@ plot_exp <- function(df, y_title, year, line_mapping = NULL) {
   stopifnot(nrow(labels) == 2)
   df |>
     ggplot(aes(x = round, y = probability, color = candidate_gender, group = candidate_gender)) +
-    line_with_errorbars(mapping = line_mapping) +
+    line_with_errorbars() +
     geom_text(data = labels, aes(x = 1.5, y = y, label = label), fontface = "bold", size = 3) +
     candidate_gender_scale + expectations_round_scale +
     proportion_axis +
@@ -344,32 +332,32 @@ code_indicators <- function(cloze_df, code_column) {
     complete(nesting(study, round, session_id, cloze_item), code, fill = list(present = 0))
 }
 
-plot_cloze <- function(df, line_mapping = NULL) {
+plot_cloze <- function(df) {
   df |>
-    ggplot(aes(x = round, y = present, color = code, group = code)) +
-    line_with_errorbars(mapping = line_mapping) +
+    ggplot(aes(x = round, y = Estimate, color = code, group = code)) +
+    line_with_intervals() +
     pronoun_legend_scale + round_scale +
     proportion_axis +
     labs(x = NULL, y = "Proportion of pronouns")
 }
 
-plot_maze <- function(df, line_mapping = NULL) {
+plot_maze <- function(df) {
   df |>
-    ggplot(aes(x = round, y = rt, color = pro1_type, group = pro1_type)) +
-    line_with_errorbars(mapping = line_mapping) +
+    ggplot(aes(x = round, y = Estimate, color = pro1_type, group = pro1_type)) +
+    line_with_intervals() +
     pronoun_legend_scale + round_scale +
     coord_cartesian(ylim = c(800, 2400)) +
     labs(x = NULL, y = "RT (ms)") +
     no_legend
 }
 
-plot_spr <- function(df, line_mapping = NULL) {
+plot_spr <- function(df) {
   df |>
-    ggplot(aes(x = round, y = rel_rt, color = pro1_type, group = pro1_type)) +
-    line_with_errorbars(mapping = line_mapping) +
+    ggplot(aes(x = round, y = Estimate, color = pro1_type, group = pro1_type)) +
+    line_with_intervals() +
     pronoun_legend_scale + round_scale +
-    coord_cartesian(ylim = c(-100, 100)) +
-    labs(x = NULL, y = "residual RT (ms)") +
+    coord_cartesian(ylim = c(400, 700)) +
+    labs(x = NULL, y = "RT (ms)") +
     no_legend
 }
 
@@ -403,39 +391,35 @@ spr_region <- pronoun_regions |>
   summarize(n = n(), rt = mean(rt), rel_rt = mean(rel_rt), .by = c(study, session_id, round, pro1_type)) |>
   filter(n == 4)
 
-# The split figures (in the supplement) draw two groups of participants in each
-# panel: the first group in full tone with circles, the second in half tone
-# with squares. `participants` is a factor whose levels are the two groups.
-participant_group_mapping <- function(color_variable) {
-  aes(alpha = participants, shape = participants, group = interaction(.data[[color_variable]], participants))
+# The models' estimates for the figures: each condition x round's expected
+# value with its 95% CrI (cell_estimates() in model_summaries.R: population-
+# level, RTs averaged over the sample's reading speeds), both elections.
+model_cells <- function(spec) {
+  cells <- map(c("2020", "2024"), \(year) {
+    read_cell_estimates(str_c(spec, "_", year, "_main")) |> mutate(study = year)
+  }) |>
+    list_rbind() |>
+    mutate(round = factor(as.character(round), levels = c("pre", "post")))
+  if (anyNA(cells$round)) stop(spec, ": cell estimates with a round other than pre or post")
+  cells
 }
-participant_group_scales <- function(groups) {
-  stopifnot(length(groups) == 2)
-  list(scale_alpha_manual(name = "Participants", values = set_names(c(1, 0.5), groups)),
-       scale_shape_manual(name = "Participants", values = set_names(c(19, 15), groups)))
-}
+# Cloze: the probability of each first co-referring pronoun.
+cloze_cells <- model_cells("cloze_multinomial") |>
+  mutate(code = factor(.category, levels = pronoun_codes))
+stopifnot(!anyNA(cloze_cells$code))
+maze_cells <- model_cells("maze_pronoun_1") |> mutate(pro1_type = term)
+spr_cells <- model_cells("spr_pronoun_1") |> mutate(pro1_type = term)
+stopifnot(setequal(c(maze_cells$pro1_type, spr_cells$pro1_type), names(pronoun_colors)))
 
-# Each election's panels. With `session_groups` (session_id and a
-# `participants` factor), only those sessions, drawn by group.
-panels_for_study <- function(year, session_groups = NULL) {
+# Each election's panels.
+panels_for_study <- function(year) {
   in_study <- \(df) filter(df, study == year)
-  line_mapping <- \(color_variable) NULL
-  if (!is.null(session_groups)) {
-    stopifnot(is.factor(session_groups$participants), !anyDuplicated(session_groups$session_id))
-    in_study <- \(df) df |>
-      filter(study == year) |>
-      inner_join(session_groups, by = "session_id", relationship = "many-to-one")
-    line_mapping <- participant_group_mapping
-  }
-  panels <- list(
-    exp = plot_exp(in_study(expectations_by_ticket), expectation_y_titles[[year]], year,
-                   line_mapping("candidate_gender")),
-    cloze = plot_cloze(in_study(cloze_codes), line_mapping("code")),
-    maze = plot_maze(in_study(maze), line_mapping("pro1_type")),
-    spr = plot_spr(in_study(spr_region), line_mapping("pro1_type"))
+  list(
+    exp = plot_exp(in_study(expectations_by_ticket), expectation_y_titles[[year]], year),
+    cloze = plot_cloze(in_study(cloze_cells)),
+    maze = plot_maze(in_study(maze_cells)),
+    spr = plot_spr(in_study(spr_cells))
   )
-  if (is.null(session_groups)) return(panels)
-  map(panels, \(p) p + participant_group_scales(levels(session_groups$participants)))
 }
 ```
 ```{r results-overview, fig.width=6.5, fig.height=5.5, out.width="100%", fig.align="center", fig.cap="TODO"}
@@ -556,7 +540,6 @@ figure
 # Each model's saved formula, coefs and round_estimates, by summary folder
 # name. Look up a row number with print_model_summary("<model>"), then e.g.
 # `r stats_text(models$cloze_multinomial_2020_main$round_estimates, 6)`.
-source(here("analysis", "models", "model_summaries.R"))
 model_names <- list.files(here("analysis", "models", "summary"))
 models <- map(set_names(model_names), read_model_summary)
 ```
@@ -589,8 +572,24 @@ cloze_summ <- cloze |> filter(first_coref_pronoun!="none") |> group_by(study, ro
 cloze_n <- cloze |> filter(first_coref_pronoun!="none") |> group_by(study, round) |> summarize(count=n())
 
 
+# One study x round x pronoun row of cloze_summ. A pronoun nobody produced in
+# that round has no row, so it is returned as count 0 (not NULL, which would
+# print as blank); an unknown study, round or pronoun is an error.
+cloze_cell <- function(year, time, pro){
+  stopifnot(pro %in% c("she", "he", "they", "hedged"),
+            nrow(filter(cloze_n, study == year, round == time)) == 1)
+  cell <- cloze_summ |> ungroup() |> filter(study == year, round == time, first_coref_pronoun == pro)
+  stopifnot(nrow(cell) <= 1)
+  if (nrow(cell) == 0) return(tibble(count = 0L, p = 0))
+  cell
+}
+
 pull_cloze <- function(year, time, pro){
-  cloze_summ |> filter(study==year, round==time, first_coref_pronoun==pro) |> ungroup() |> select(p) |> pluck(1) |> round()
+  round(cloze_cell(year, time, pro)$p)
+}
+
+pull_cloze_count <- function(year, time, pro){
+  cloze_cell(year, time, pro)$count
 }
 
 pull_cloze_n <- function(year, time){
@@ -599,18 +598,18 @@ pull_cloze_n <- function(year, time){
 
 ```
 
-Shortly before the 2020 election, participants overall rated it `r pull_expec("2020", "pre", "dem")`% likely for the Democrats to win and `r pull_expec("2020", "pre", "rep")`% likely for the Republicans to win. At the time, 538 gave the Democrats an 89% chance, and betting markets averaged 64% for Democrats. So, there was a slight expectation that the next US Vice President would be female, but still substantial uncertainty. At the same time, participants who used a co-referring pronoun in their sentence completions used `r pull_cloze("2020", "pre", "she")`% she, `r pull_cloze("2020", "pre", "he")`% he, `r pull_cloze("2020", "pre", "they")`% they, and `r pull_cloze("2020", "pre", "hedged")`% hedged forms  like she/he or his or her (N=`r pull_cloze_n("2020", "pre")` completions with a coreferring pronoun).
-So, despite higher probability on a female VP than a male VP, she pronouns were rarer than he pronouns (OR: `r stats_text(models$cloze_multinomial_2020_main$round_estimates, 4)`).
+Shortly before the 2020 election, participants overall rated it `r pull_expec("2020", "pre", "dem")`% likely for the Democrats to win and `r pull_expec("2020", "pre", "rep")`% likely for the Republicans to win. At the time, 538 gave the Democrats an 89% chance, and betting markets averaged 64% for Democrats. So, there was a slight expectation that the next US Vice President would be female, but still substantial uncertainty. At the same time, participants who used a co-referring pronoun in their sentence completions used `r pull_cloze("2020", "pre", "she")`% she (N=`r pull_cloze_count("2020", "pre", "she")`), `r pull_cloze("2020", "pre", "he")`% he (N=`r pull_cloze_count("2020", "pre", "he")`), `r pull_cloze("2020", "pre", "they")`% they (N=`r pull_cloze_count("2020", "pre", "they")`), and `r pull_cloze("2020", "pre", "hedged")`% hedged forms  like she/he or his or her (N=`r pull_cloze_count("2020", "pre", "hedged")`, total N=`r pull_cloze_n("2020", "pre")` completions with a co-referring pronoun).
+So, despite higher probability on a female VP than a male VP, she pronouns were rarer than he pronouns (she:he ratio `r stats_text(models$cloze_multinomial_2020_main$round_estimates, 4)`).
 
-Meanwhile, when reading the first pronoun in a vignette about the Vice President, participants were slower to process she pronouns than he pronouns by `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 10)` ms in Maze, and `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 10)` ms in SPR. Participants processed they pronouns at a comparable speed to he pronouns (a difference of `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 13)` ms in Maze and `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 13)` ms in SPR). This pattern of event expectation favoring the female candidate coupled with sentence completions [TODO] and slower comprehension of she pronouns in qualitatively similar to the pre-election pattern in @vondermalsburg2020. 
+Meanwhile, when reading the first pronoun in a vignette about the Vice President, participants were slower to process she pronouns than he pronouns by `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 10)` ms in Maze, and `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 10)` ms in SPR. We did not detect a difference between the processing speed of they and he pronouns (`r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 13)` ms in Maze and `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 13)` ms in SPR). This pattern of event expectation favoring the female candidate coupled with sentence completions [TODO] and slower comprehension of she pronouns in qualitatively similar to the pre-election pattern in @vondermalsburg2020. 
 
 ## After the 2020 election
 
 The 2020 election took place on 3 November 2020 and TV networks and Associated Press called the election for Biden on 7 November. After the election was called, betting markets placed the probability of Biden/Harris (and thus a female VP) around 91%. Participants' event expectations were more hedged, perhaps from concerns around election subversion, but they still placed `r pull_expec("2020", "post", "dem")`% probability on a Biden/Harris win. Thus, over a short period of time, the probability that "the next US Vice President" would be female substantially increased from `r pull_expec("2020", "pre", "dem")`% to `r pull_expec("2020", "post", "dem")`%. 
 
-How did the Democrat's election win change the production and processing of gendered pronouns? Pronoun completions in the post-election wave were rarer (only `r pull_cloze_n("2020", "post")`), but they were `r pull_cloze("2020", "post", "she")`% she, `r pull_cloze("2020", "post", "he")`% he, and `r pull_cloze("2020", "post", "they")`% they. From before to after, she completions became more common, while he and they completions became less common, and hedged options disappeared. From before to after the election the ratio of she to he pronouns rose substantially by an odds ratio of `r stats_text(models$cloze_multinomial_2020_main$round_estimates, 6)`. 
+How did the Democrat's election win change the production and processing of gendered pronouns? Pronoun completions in the post-election wave were rarer (only `r pull_cloze_n("2020", "post")`), but they were `r pull_cloze("2020", "post", "she")`% she (`r pull_cloze_count("2020", "post", "she")`), `r pull_cloze("2020", "post", "he")`% he (`r pull_cloze_count("2020", "post", "he")`), and `r pull_cloze("2020", "post", "they")`% they (`r pull_cloze_count("2020", "post", "they")`). From before to after, she completions became more common, while he and they completions became less common, and hedged options disappeared. The ratio of she to he pronouns changed by a factor of  `r stats_text(models$cloze_multinomial_2020_main$round_estimates, 6)` from before to after the election.
 
-After the election, she pronouns became substantially faster to process than before the election (maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 6)`, spr: `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 6)`), and he pronouns became somewhat slower to process than before the election(maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 3)`, spr:`r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 3)` ). These two patterns led to a large cross-over interaction effect between she and he pronouns before and after the election (maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 12)`, spr: `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 12)`). However, even after the election, she pronouns were only numerically faster to process than he pronouns (maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 11)`, spr: `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 11)`). There were not significant differences in processing time for they before and after the election in either method or significant differences in the processing time of they v he pronouns at either time point (see Supp for numbers).
+After the election, she pronouns became substantially faster to process than before the election in Maze (`r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 6)`, directionally in SPR `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 6)`), and he pronouns became somewhat slower to process than before the election (Maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 3)`, spr:`r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 3)` ). These two patterns led to a large interaction effect between she and he pronouns before and after the election (maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 12)`, spr: `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 12)`). However, even after the election, she pronouns were only numerically faster to process than he pronouns (maze: `r stats_text_ms(models$maze_pronoun_1_2020_main$round_estimates_ms, 11)`, spr: `r stats_text_ms(models$spr_pronoun_1_2020_main$round_estimates_ms, 11)`). There were not significant differences in processing time for they before and after the election in either method or significant differences in the processing time of they v he pronouns at either time point (see Supp for numbers).
 
 TODO any summary? 
 
@@ -627,28 +626,31 @@ print_model_summary("maze_pronoun_1_2024_main")
 
 ```
 
-Presidential elections occur every 4 years, and so, in 2024, there was again a presidential election, that again presented an opportunity for studying pronouns. In the days before the 2024 election, participants overall rated it `r pull_expec("2024", "pre", "dem")`% likely for the Democrats to win and `r pull_expec("2024", "pre", "rep")`% likely for the Republicans to win. At the time, 538 gave democrats a 47% chance, and Polymarket gave Democrats a 36% chance. The election was considered very close in the days leading up, so the expected gender of the next President would have been 50/50 male or female. At the same time, participants completed sentences about the next President with co-referring pronouns that were `r pull_cloze("2024", "pre", "she")`% she, `r pull_cloze("2024", "pre", "he")`% he, `r pull_cloze("2024", "pre", "they")`% they, and `r pull_cloze("2024", "pre", "hedged")`% hedged forms (N=`r pull_cloze_n("2024", "pre")` completions with a coreferring pronoun). She pronouns were rarer than he pronouns (OR: `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 4)`), and they pronouns were more common than he pronouns (OR: `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 7)`. 
+Presidential elections occur every 4 years, and so, in 2024, there was again a presidential election, that again presented an opportunity for studying pronouns. In the days before the 2024 election, participants overall rated it `r pull_expec("2024", "pre", "dem")`% likely for the Democrats to win and `r pull_expec("2024", "pre", "rep")`% likely for the Republicans to win. At the time, 538 gave democrats a 47% chance, and Polymarket gave Democrats a 36% chance. The election was considered very close in the days leading up, so the expected gender of the next President would have been 50/50 male or female. At the same time, participants completed sentences about the next President with co-referring pronouns that were `r pull_cloze("2024", "pre", "she")`% she (`r pull_cloze_count("2024", "pre", "she")`), `r pull_cloze("2024", "pre", "he")`% he (`r pull_cloze_count("2024", "pre", "he")`), `r pull_cloze("2024", "pre", "they")`% they (`r pull_cloze_count("2024", "pre", "they")`), and `r pull_cloze("2024", "pre", "hedged")`% hedged forms (`r pull_cloze_count("2024", "pre", "hedged")`, total N=`r pull_cloze_n("2024", "pre")` completions with a co-referring pronoun). She pronouns were rarer than he pronouns (she:he ratio `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 4)`), and they pronouns were more common than he pronouns (they:he ratio `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 7)`. 
 
 At the same time, she pronouns were slower to process than he pronouns by `r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 10)` ms in Maze and `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 10)` ms in SPR. Interestingly, they pronouns were processed faster than he pronouns (`r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 13)`) for Maze (although this difference has a 95% CI including 0 for SPR `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 13)`). 
 
-TODO commentary. We again see directional preferences for ease of production and processing for he pronouns, this time for equal event expectation. While not conclusive, we do note that the greater uncertainty in this election is correlated with a strong tendency to produce and rapidly comprehend they pronouns. (Although population and timing differences could also be part of this. )
+TODO commentary. We again see directional preferences for ease of production and processing for he pronouns, this time for equal event expectation. While not conclusive, we do note that the greater uncertainty in this election is correlated with a tendency to produce and rapidly comprehend they pronouns. (Although population and timing differences could also be part of this. )
 
 ## After the 2024 election 
 
-After the election was called for Trump, participants placed `r pull_expec("2024", "post", "rep")`% probability on a Trump/Vance win. Thus, over a short period of time, the probability that the next US president would be male went from around 50% to around 100%.  Pronoun completions in the post-election wave were primarily masculine: `r pull_cloze("2024", "post", "she")`% she, `r pull_cloze("2024", "post", "he")`% he, and `r pull_cloze("2024", "post", "they")`% they (N=`r pull_cloze_n("2024", "post")`). Comparing to before the 2024 election, pronoun completions using she and they decreased relative to he (she-he interaction OR: `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 6)`; they-he interaction OR:  `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 9)`). 
+After the election was called for Trump, participants placed `r pull_expec("2024", "post", "rep")`% probability on a Trump/Vance win. Thus, over a short period of time, the probability that the next US president would be male went from around 50% to around 100%.  Pronoun completions in the post-election wave were primarily masculine: `r pull_cloze("2024", "post", "she")`% she (`r pull_cloze_count("2024", "post", "she")`), `r pull_cloze("2024", "post", "he")`% he (`r pull_cloze_count("2024", "post", "he")`), and `r pull_cloze("2024", "post", "they")`% they ((`r pull_cloze_count("2024", "post", "they")`, total N=`r pull_cloze_n("2024", "post")`). Comparing to before the 2024 election, pronoun completions using she and they decreased relative to he (she:he ratio changed by a factor of `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 6)` and they:he ratio changed by a factor of `r stats_text(models$cloze_multinomial_2024_main$round_estimates, 9)`). 
 
 
-After the election, she pronouns became slower by  `r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 6)` ms in Maze (no substantial differences in SPR `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 6)`), he pronouns became faster ( `r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 3)` ms in Maze, (no substantial difference in SPR  `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 3)` ms). Taken together, there was an interaction between she and he pronouns before and after the election (`r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 12)` in maze, `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 12)` in spr). There was also a crossover interaction between they and he pronouns before and after the election (`r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 15)` in maze, `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 15)` in spr).
+After the election, she pronouns became slower by  `r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 6)` ms in Maze (no substantial differences in SPR `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 6)`), he pronouns became faster ( `r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 3)` ms in Maze, (no substantial difference in SPR  `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 3)` ms). Taken together, there was an interaction between she and he pronouns before and after the election (`r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 12)` in maze, `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 12)` in spr). There was also an interaction between they and he pronouns before and after the election (`r stats_text_ms(models$maze_pronoun_1_2024_main$round_estimates_ms, 15)` in maze, `r stats_text_ms(models$spr_pronoun_1_2024_main$round_estimates_ms, 15)` in spr).
 
 [TODO compare these results to the 2016 results]
 
 ## Demographic trends
 
-We analysed the data for potential moderation by participant demographic characteristics (see SI whatever). We did not find consistent effects of participant gender on any of the results. Participants tended to rate their preferred candidate as having higher probability, and this candidate preference (which correlates with stated party affiliation) then predicts pronoun completions. Harris-preferring participants were much more likely to produce she pronouns, and in 2024, much more likely to use they. Trump preferring participants in 2024 were more likely to use "he" pre-election (whether this is preference based on related to less concern about GFL, who knows). 
+We analysed the data for potential moderation by participant demographic characteristics (see SI whatever). We did not find consistent effects of participant gender on any of the results. Participants tended to rate their preferred candidate as having higher probability, and this candidate preference (which correlates with stated party affiliation) then predicts pronoun completions.
 
-Perhaps more noteable is the consistency of patterns across genders and political parties. The pattern where "she" is by default less accessible than "he", but that this is overcome by the 2020 election results (and exacerbated by the 2024 election results) occurs for both men and women, and in terms of processing, across political affiliations. Even for women, who might have a like-self cognitive bias that makes she easier [@brough2024], there is still an asymmetry where he is faster to process for a gender-uncertain office holder. 
 
-cf. @papineau which found that politics affect the production of gender neutral RNs, but not processing speed thereof in SPR. 
+Harris-preferring participants were much more likely to produce she pronouns, and in 2024, much more likely to use they. Trump preferring participants in 2024 were more likely to use "he" pre-election (whether this is preference based on related to less concern about GFL, who knows). TODO CITE in SUPPLEMENT, decide if anything is worth inlining here
+
+Perhaps more noteable is the consistency of patterns across genders and political parties. The pattern where "she" is by default less accessible than "he", but that this is overcome by the 2020 election results (and exacerbated by the 2024 election results) occurs for both men and women, and in terms of processing, across political affiliations. Even for women, who might have a like-self cognitive bias that makes she easier [@brough2024], there is still an asymmetry where he is faster to process for a gender-uncertain office holder.
+
+Participants who assigned higher probability to a female office holder were more to complete the sentence using she pronouns -- every 10 percentage points of probability was associated with a `r stats_text(models$cloze_she_by_expectation_2020_main$coefs, 2)` times increase in producing she in 2020 or a `r stats_text(models$cloze_she_by_expectation_2024_main$coefs, 2)` increase in 2024. Expectations of office holder gender did not substantially alter reading times at different pronouns [TODO SIwhatever]. Expectations influencing production but not comprehension mirrors results from @papineau that found that political affiliation affected the proudction, but not processing speed, and gender neutral role nouns. 
 
 ## Gender expectations interact with grammatical patterns
 
@@ -678,17 +680,29 @@ spr_region_pronoun_2 <- pronoun_regions |>
   filter(n == 4) |>
   with_pair_match()
 
+# The pronoun-2 models' cells: pronoun pairs ("he–she": he first, she
+# second). They have no they-they pairs (the models drop them).
+pronoun_2_cells <- function(spec) {
+  cells <- model_cells(spec) |>
+    separate_wider_delim(term, delim = "–", names = c("pro1_type", "pro2_type"), cols_remove = FALSE) |>
+    with_pair_match()
+  stopifnot(all(c(cells$pro1_type, cells$pro2_type) %in% c("she", "he")))
+  cells
+}
+maze_pronoun_2_cells <- pronoun_2_cells("maze_pronoun_2")
+spr_pronoun_2_cells <- pronoun_2_cells("spr_pronoun_2")
+
 # Colour is the second pronoun, in the pronoun colours; line type is whether
 # it matches the first. The reading tasks have no hedged pronouns, so the
 # colour legend has three keys. It is the figure's only colour legend: the
 # pronoun 1 panels (plot_maze, plot_spr) have none.
 second_pronoun_scale <- scale_color_manual(name = "Pronoun", values = pronoun_colors,
                                            limits = c("she", "he", "they"))
-plot_pronoun_2 <- function(df, y, y_title, y_limits) {
+plot_pronoun_2 <- function(df, y_title, y_limits) {
   df |>
-    ggplot(aes(x = round, y = .data[[y]], color = pro2_type, linetype = pair_match,
+    ggplot(aes(x = round, y = Estimate, color = pro2_type, linetype = pair_match,
                group = interaction(pro2_type, pair_match))) +
-    line_with_errorbars() +
+    line_with_intervals() +
     second_pronoun_scale + pair_match_linetypes + round_scale +
     coord_cartesian(ylim = y_limits) +
     labs(x = NULL, y = y_title)
@@ -699,8 +713,8 @@ plot_pronoun_2 <- function(df, y, y_title, y_limits) {
 # pronoun 2 panels (G-J). Columns 2 and 6 are narrow gaps within a year,
 # column 4 a wider gap between the years. Every panel has the same y range
 # (`y_limits`), so the pronouns can be compared; each year's pronoun 1 panel
-# keeps the y-axis title and labels, its pronoun 2 panel drops them. `plot_pronoun_1` is plot_maze or plot_spr; `y`
-# and `y_title` are that task's measure. Maze here, SPR in the supplement.
+# keeps the y-axis title and labels, its pronoun 2 panel drops them. `plot_pronoun_1` is plot_maze or plot_spr;
+# the data are that task's model cells. Maze here, SPR in the supplement.
 pronouns_1_2_design <- "
 AAA#BBB
 C#D#E#F
@@ -708,11 +722,11 @@ G#H#I#J
 "
 year_header <- function(year) wrap_elements(full = header_text_bold(year, fontsize = study_header_fontsize))
 without_y_labels <- theme(axis.title.y = element_blank(), axis.text.y = element_blank())
-pronouns_1_2_figure <- function(plot_pronoun_1, pronoun_1_data, pronoun_2_data, y, y_title, y_limits) {
+pronouns_1_2_figure <- function(plot_pronoun_1, pronoun_1_cells, pronoun_2_cells, y_title, y_limits) {
   panels_for_year <- function(year) {
     list(
-      plot_pronoun_1(filter(pronoun_1_data, study == year)) + coord_cartesian(ylim = y_limits),
-      plot_pronoun_2(filter(pronoun_2_data, study == year), y, y_title, y_limits)
+      plot_pronoun_1(filter(pronoun_1_cells, study == year)) + coord_cartesian(ylim = y_limits),
+      plot_pronoun_2(filter(pronoun_2_cells, study == year), y_title, y_limits)
     )
   }
   panels <- map(c(panels_for_year("2020"), panels_for_year("2024")), \(p) p + panel_theme)
@@ -730,72 +744,60 @@ pronouns_1_2_figure <- function(plot_pronoun_1, pronoun_1_data, pronoun_2_data, 
 ```
 
 ```{r maze-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="TODO"}
-# A little taller than the overview figure's Maze range, which would cut off
-# the top of some pronoun-2 mismatch intervals.
-pronouns_1_2_figure(plot_maze, maze, maze_pronoun_2, "rt", "RT (ms)", y_limits = c(800, 2600))
+# Taller than the overview figure's Maze range, which would cut off some
+# pronoun-2 mismatch intervals.
+pronouns_1_2_figure(plot_maze, maze_cells, maze_pronoun_2_cells, "RT (ms)", y_limits = c(750, 2600))
 ```
 
 
 ```{r, eval=F}
-print_model_summary("maze_pronoun_2_2020_main")
+print_model_summary("maze_pronoun_pair_2020_main")
+
 #print_model_summary("spr_pronoun_2_2020_main")
 
-print_model_summary("maze_pronoun_2_2024_main")
+print_model_summary("maze_pronoun_pair_2024_main")
 #print_model_summary("spr_pronoun_2_2024_main")
 ```
 
-Following the design in @vondermalsburg2020, the materials that participants read contained a third sentence with another pronoun, again co-referring to the President. This allows us to look at the effect on the second pronoun, which can either match or mismatch the first pronoun. One question is whether the degree of match with the role noun will influence the processing of the second pronoun, or whether only the match to the first pronoun will matter. One could imagine that once a pronoun has been used, it is clear what gender the writer thinks the next office holder is (whether the reader finds this unexpected or incorrect or not) and that this is the only signal used to process the second pronoun. On the other hand, a more integrative or noisy channel approach would predict that both the match with the role noun and with the pronoun would jointly influence processing. (TODO what are the theories here cites and what to call them). 
+Following the design in @vondermalsburg2020, the materials that participants read contained a third sentence with another pronoun, again co-referring to the President. This allows us to look at the effect on the second pronoun, which can either match or mismatch the first pronoun. One question is whether the degree of match with the role noun will influence the processing of the second pronoun, or whether only the match to the first pronoun will matter. One could imagine that once a pronoun has been used, it is clear what gender the writer thinks the next office holder is (whether the reader finds this unexpected or incorrect or not) and that this is the only signal used to process the second pronoun. On the other hand, a more integrative or noisy channel approach would predict that both the match with the role noun and with the pronoun would jointly influence processing. (TODO what are the theories here cites and what to call them). [TODO can frame this faster by just citing vondermalsburg]
 
 Focusing on the Maze results, we find main effects of both pronoun gender, mismatch to prior pronoun, and an interaction penalizing pronouns that mismatch both the prior pronoun and the expected gender of the office holder.
 
 
-There is a main effect of pronoun at each time point, with she pronouns taking longer to read than he before the election (maze: `r stats_text_ms(models$maze_pronoun_2_2020_main$round_estimates_ms, 4)`, see TODO supp for SPR), and he pronouns taking longer to read than she pronouns after the 2020 election (maze: `r stats_text_ms(models$maze_pronoun_2_2020_main$round_estimates_ms, 5)`). There is additionally a consistent penalty for the second pronoun mismatching the first pronoun (maze: `r stats_text_ms(models$maze_pronoun_2_2020_main$round_estimates_ms, 15)`). Crucially, these effects are not additive -- mismatching towards the "expected" pronoun (i.e.  VP ... he ... she has a reduced mismatch penalty )
+There is a main effect of pronoun at each time point, with she pronouns taking longer to read than he before the election (`r stats_text_ms(models$maze_pronoun_pair_2020_main$round_estimates_ms, 7)`, see TODO supp for SPR), and he pronouns taking longer to read than she pronouns after the 2020 election ( `r stats_text_ms(models$maze_pronoun_pair_2020_main$round_estimates_ms, 8)`). There is additionally a consistent penalty for the second pronoun mismatching the first pronoun (maze: `r stats_text_ms(models$maze_pronoun_pair_2020_main$round_estimates_ms, 20)`). Crucially, these effects are not additive -- mismatching towards the "expected" pronoun has a reduced mismatch penalty (i.e.  VP ... he ... she has a reduced mismatch penalty ) TODO is there a number for this? 
 
-Mismatch effects were also influenced both the mismatch to the other pronoun and the degree of mismatch to the President antecedent in 2024. She pronouns took longer to read (`r  stats_text_ms(models$maze_pronoun_2_2024_main$round_estimates_ms, 14)`), mismatched pronouns took longer to read (`r  stats_text_ms(models$maze_pronoun_2_2024_main$round_estimates_ms, 15)`), and in particular she pronouns that followed a previous he pronoun had an additional interaction penalty (`r  stats_text_ms(models$maze_pronoun_2_2024_main$round_estimates_ms, 16)`).
+Mismatch effects were also influenced both the mismatch to the other pronoun and the degree of mismatch to the President antecedent in 2024. She pronouns took longer to read (`r  stats_text_ms(models$maze_pronoun_pair_2024_main$round_estimates_ms, 15)`), mismatched pronouns took longer to read (`r  stats_text_ms(models$maze_pronoun_pair_2024_main$round_estimates_ms, 20)`), and in particular she pronouns that followed a previous he pronoun had an additional interaction penalty (TODO).
 
 Suggests that there is a mixture in noisy channel processing, there is a chance that the first pronoun was misread (or miswritten), which is more true the more "wrong" that pronoun is. Thus, if the first pronoun is the expected one, a second pronoun mismatch now goes against both the gender-expectation and the match-expectation. In contrast, a mismatch that agrees with the orginally expected gender still has some mismatch penalty (but less because it's still sort of more expected). 
 
 # Discussion
 
-[comparison with 2016] As in the 2016 election, we saw linguistic preferences for producing and processing he pronouns more and faster than she pronouns even when the probability of the office holder being a man was believed to be equal or lower to the probability of a female office holder. This male advantage could be linguistic, cultural, or both. Men have historically been specifically the presidents and vice presidents of the US, and more generally have held more powerful offices. Beyond politics per se, males are reported on more as the subjects of news stories, both because of media coverage and because men disproportionately make up the societal positions that get a lot of news coverage. This leads to he pronouns to outnumber she pronouns in news media. The frequency of he makes it more expected. Of course, the language distributions and cultural distributions are also related to larger patterns of androcentrism where men are considered the default or prototypical human. 
+Gender is both a socially significant category and a feature that is often marked linguistically. In English, which uses a "natural gender" system, gender is marked on some nouns and on third-person singular pronouns. While people's beliefs about gender can be probabilistic or complex, the set of commonly used linguistic options is limited. How does the bottleneck of language convey peoples believes about gender? 
 
-[post-election] Once the election is called, the gender associated with the next (Vice) President rapidly shifts from probabilistic and uncertain to categorical. When this happens, ... [TODO]. In 2020, the known gender rapidly overrides ... 
+Real world events like elections provide a natural experiment for studying how gendered expectations map into linguistic productions and processing difficulties, and language rapidly adjusts when a referents shifts from having probabilistic gender to known gender after the election. Following @vondermalsburg2020, we investigated language use related to the 2020 and 2024 US Presidential elections. The 2020 election provided a case where the long-run linguistic and stereotyped association between men and vice presidency was countered. The 2024 election provides a repeat of the 2016 election results with different candidates and different context. 
 
-[language changes over time] However, despite similar trends, we also saw changes in the pronoun usage and processing over time. Because of different populations, we are cautious not to overinterpret these, but we do see shifts in the rate of usage of "they" and fast processing of "they" [TODO] The increased usage and processing speed for "they" in the 2024 election could reflect suitability of they for the even-expectation, changes in they usage over time, or changes in they usage among different participant populations. We do know from other work [ CITE] that they is evolving. At the least, we are not seeing penalties on they for being plural. 
+As in the 2016 election, we saw an underproduction of she pronouns pre-election compared to the event probabilities participants assigned to a female office holder. Production of they was more variable, with they being the most common pronoun in pre-election 2024.
 
-even when they was not being produced much, it still did not have processing slowdowns. 
+In the lead up to the election, she pronouns took longer to process than he pronouns in both elections, although they was not more difficult to process than he. After the election, production and processing patterns rapidly shifted to reflect the new event expectations, although some penalty for she pronouns in processing remained (double check!). 
 
-One way that he and she pronouns are asymmetric is that he occurs more often in corpora, and presumably also in news corprora as males are more often the subjects of news stories. 
+The preference against she pronouns in both production and processing, relative to stated beliefs is not limited to a segment of the population but occurs across participants of different genders and political affiliations. Pronoun production may be more linked to people's explicit beliefs, as it tracks their stated beliefs and shifts more quickly in response to election results. In contrast, processing speed, while still sensitive to event expectations, may be slower to update, as it is also influenced by long-run linguistic distributional statistics. 
 
-[old below here] 
+From a linguistic perspective, our results are consistent with cue-based or integration views, where a number of factors, including long-run linguistic expectations, event expectations, and recent linguistic context all jointly determine what words are easier to process or produce. 
 
-What do we make of these asymetries that seem to linguistically disprefer women? One complication is that it is difficult to tell when the bias is in the language versus when the language is a veridical representation of the real world. For instance, is the lower representaiton of women in media (and thus in the linguistic exposures people have) a product of women being under-reported on, or women being underrepresented in the populations that are reported on? CITE suggests that both are contributing factors.  
+Are the preferences against she pronouns a linguistic bias against she pronouns or a cultural bias against women? Language and culture are entangled, but our results show that the language is not a transparent representation of people's event probabilities. 
 
-* how quickly real world information affects processing 
+However, it is difficult to tell if the discrepancy is due to a linguistic bias or a cultural one. From a distributional point of view, she pronouns are less expected as she occurs less often than he pronouns in text [@twenge2012]. In news media in particular, women are the subjects of news about half as often as men [gmmpUS], due to both fewer women in the types of positions that are frequently reported on, and less media coverage of women even controlling for position and amount of public interest [@shor2015; @shor2019]. 
 
-Elections provide a rare case where there are gender-unknown referents who can come from a small pool of options with shared probabilities. Theoretically, any other case where there are probabilistic options could also be framed in this way, but in most cases people may both be less aware of the options (I'm sure someone has opinions on Best Director winners, but ...) and less aware of the relative probabilities (more local elections, where there is both less extensive polling/betting and less wide publicity of the same). 
+ Language is frequently used to communicate about the world and so it can be difficult to determine what is a linguistic versus cultural bias. Androcentrism, the idea that men are treated as the more prototypical human than women, [@bailey2020; @hamilton1991] is frequently expressed in language, such as when parents are more likely to use gendered terms to label girls but not boys [@leshin2025]. Androcentrism would also be consistent with a linguistic system where she is more marked than he, and where the pronouns are not cognitively symmetric. 
+ 
+Studying language use via real world events limits each study to a particular snapshot in time, and prevents us from making causal attributions of differences between studies. Our study designs were cross-sectional, with different participants in the pre-election and post-election waves, and different participants across the two experiments. We used convenience samples, so our populations were not representative of the US population (or electorate), and populations may have differed across time points. We used a different recruitment platform in 2024 than in 2020, although populations on platforms also change over time.  We received a number of invalid (repeat or bot) responses in the 2020 post-election round, which limited the final sample size (and due to the time sensitive nature of the data collection, a redo at a later time was not possible). In general, condition differences in processing measures were more robust in the Maze paradigm, and sometimes inconsistent when measured with SPR. Using real life events as case studies provides valuable information on real-world relevant language processing, but the situation of each election is different. Differences in results from different case studies may be hard to attribute, as they could in principle be due to temporal trends in culture and language use, specifics of the election dynamics, or sampling of participant populations. 
+
+Language is an interface between individuals and the wider world, and thus it is important to understand how we map between mental and linguistic representations. We should know what words mean, not just in principle, but in practice, as they are used and interpreted in everyday situations. Language can be a political battleground [how political do we want to get]
 
 
-Political/social relevancy 
 
-Language processing perspective, supports that processing fluency depends on a number of cues that all can contribute and are not absolute, but do have varying magnitudes. Sensitive to world context, linguistic history (and/or diffuse context), and the linguistic precendence. 
 
-Elections are snapshots and so it may be hard to pin down whether it's the time, the participants, or the event probabilities. And you only get one shot at the data collection. But complement other methods. 
 
-[so what does this say about language...] Language usage and processing is sensitive to a number of factors, including linguistic patterns and long-running trends as well as recent context. Consistent with an integrative perspective. We might think we know what pronouns mean, but the usage picture is complicated. 
-
-[and for society] Language is key communication tool, which is perhaps why language (and pronouns) can be a battle grounds for cultural disagreements. Words are defined by the company they keep, and there's more to understand how language and events shape each other. Because language is shaped by different factors, effects we detect in language could be linguistic, or due to extra-linguistic factors. Are able to measure language and determine when interventions on language make sense (GFL). 
-
-[androcentrism] Language is frequently used to communicate about the world and so it can be difficult to determine what is a linguistic versus cultural bias. For instance, androcentrism is often expressed via language, such as when parents label girls with gendered terms, but not boys [@leshin2025] 
-@bailey2020 for IAT human-male versus human-female associations 
-@hamilton1991 (historic) 
-
-[media coverage]
-Can be difficult to tell whether unequal media coverage is due to the media's biases or societal distributions of who occupies what roles in society [@shor2015]. 
-@shor2019 when matching public figures based on position and amount of public interest (indexed by views of their wikipedia page), women recieive less news coverage than men. 
-@ GMMP US men are news subjects twice as often as women
-
-In books he much more common than she @twenge2012 et al, both historically and to the current. 
 # Methods
 
 We conducted waves of data collection both before and after the 2020 and 2024 US presidential elections. These experiments were conducted under MIT IRB Protocol #1605559077. 
@@ -817,27 +819,33 @@ We followed the procedure used in @vondermalsburg2020. In 2020, we kept the gene
 After participants were recruited and consented to the experiment, they either saw an event expectation question or a critical item, then saw the other of those two, and finally answered exit survey questions. 
 In 2020, some participants were asked the event expectations in terms of the next VP and others in terms of the next President.
 
-The Maze and SPR items started with a practice item to familiarize participants with the task. The Maze task used "redo" mode  and distractors were automatically generated using the A-maze paradigm and then hand-checked and replaced as needed [@boyce2020a; @boyce2023a]. Vignettes were followed by yes/no comprehension questions (2 in 2020, 1 in 2024), but comprehension accuracy was used used as an exclusion. When the reading task was the second item (after the event slider), participants were then asked "Who does the writer believe will be the next Vice President/President?"
+The Maze and SPR items started with a practice item to familiarize participants with the task. The Maze task used "redo" mode  and distractors were automatically generated using the A-maze paradigm and then hand-checked and replaced as needed [@boyce2020a; @boyce2023a]. Vignettes were followed by yes/no comprehension questions (2 in 2020, 1 in 2024), but comprehension accuracy was not used as an exclusion. When the reading task was the second item (after the event slider), participants were then asked "Who does the writer believe will be the next Vice President/President?"
 
 Participants were asked about their news exposure (in 2020 at the start of the experiment, in 2024 as part of the final survey). 
 
 
 ## Data analysis
 
-We excluded participants who did not finish the task. Only participants who self reported as being native English speakers, US citizens, and US residents were included. Repeat participants were identified by matching Mturk IDs and IP addresses and were excluded. Participants who participated in the pre-election round were excluded from the post-election round. See Table TODO for a breakdown of exclusions. The same exclusions were applied as in 2020. 
+These experiments were not pre-registered. Data, code, and materials are available at $TODO github
 
-We coded the cloze responses for whether they contained a pronoun that coreferred to the future officeholder (VP in 2020, President in 2024). We checked for pronoun completions first using regexes and an AI agent, and then the first author checked categorization and co-reference on a subset of the materials, achieving high agreement with the automatic coding. The first author then coded all the items that were considered unclear or possible nonsense completions. For the sentence completions, nonsense continuations such as single words that did not fit the sentence, copy-pasted text, or numbers were excluded. 
+We excluded participants who did not finish the task. Only participants who self reported as being native English speakers, US citizens, and US residents were included. Repeat participants were identified by matching Mturk IDs and IP addresses (2020) or matching Prolific IDs (2024) and were excluded. Participants who participated in the pre-election round were excluded from the post-election round. See Table TODO for a breakdown of exclusions. The same exclusions were applied as in 2020. 
 
-For the Maze and SPR results, sessions with more than 2 words with RTs under 180 ms were excluded (pressing this quickly is indicative of inattention or rapid pressing without paying attention). For Maze, sessions where the correct word to continue the sentence was selected less than 80% of the time were excluded [CITE boyce 2023]. 
+We coded the cloze responses for whether they contained a pronoun that coreferred to the future officeholder (VP in 2020, President in 2024). We checked for pronoun completions first using regexes for the simple cases, and a Claude Code agent for the more complicated cases. The first author then blinded 150 random completions (kappa = .93 on the type of first referring expression, kappa = 1 on first pronoun). The first author then reviewed and coded 297 completions that were flagged unclear or possible nonsense completions. For the sentence completions, nonsense continuations such as single words that did not fit the sentence, copy-pasted text, or numbers were excluded. 
 
-For both reading measures (Maze and SPR), we excluded RTs less than 180 ms (too fast to represent actual attention) or slower than 5000ms (too slow to be on-task). For Maze, only pronouns that were selected correctly on the first try were analyzed.  For Maze, only the pronoun was analysed; we used the participants average log RT for all correct words prior to the first pronoun as a covariate to account for participant-level differences in speed. 
-For SPR, the pronoun and the 3 following words all had to be within the 180-5000ms range to be included in the analysis. For SPR, we used the mean RT over the pronoun and the following three words and the dependent variable.  We used the participants average log RT for all correct words prior to the first pronoun as a covariate to account for participant-level differences in speed. 
+For the Maze and SPR results, sessions with more than 2 words with RTs under 180 ms were excluded (pressing this quickly is indicative of inattention or rapid pressing without paying attention). For Maze, sessions where the correct word to continue the sentence was selected less than 80% of the time were excluded as this is indicative of low attention and random button pressing [@boyce2023]. 
+
+For both reading measures (Maze and SPR), we excluded RTs less than 180 ms (too fast to represent actual attention) or slower than 5000ms (too slow to be on-task). 
+
+For SPR, the pronoun and the 3 following words all had to be within the 180-5000ms range to be included in the analysis. For SPR, we used the mean RT over the pronoun and the following three words and the dependent variable.  We used the participants average log RT for all words (with RTs between 180 and 5000ms) prior to the first pronoun as a covariate to account for participant-level differences in speed. Without this covariate, the participant-level variance swamps any other results, although we report these models is Swhatever for transparency.
+
+For Maze, only pronouns that were selected correctly on the first try were analyzed.  For Maze, only the pronoun was analysed; we used the participants average log RT for all correct words prior to the first pronoun as a covariate to account for participant-level differences in speed (parallel to the SPR analysis). Model results without the covariate are largely similar and are reported in SIwhatever.  
+
+
 
 For event expectation, participants were not required to set their sliders to sum to 100%, so we computed P(democrat) as the slider value for democrat divided by the total of the slider values for democrat, republican, and other. For 2020, we collapse over sessions where the slider question was about the next VP and where the slider question was about the next president. In both elections, the female candidate was from the democratic party. Event expectation tasks were dropped if the other session task was dropped; event expectations with all siders at 0 were not included because probabilities were uninterpretable. 
 
 Models were fit in brms with regularizing priors (See Swhatever for details)
 
-These experiments were not pre-registered, and data, code, and materials are available at $TODO github. 
 \newpage
 
 # References
