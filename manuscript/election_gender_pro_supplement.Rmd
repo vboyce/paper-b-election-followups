@@ -246,7 +246,7 @@ party_preference <- sessions |>
 stopifnot(sum(party_preference$total) == nrow(sessions))
 party_preference |>
   select(party, total, all_of(ticket_levels)) |>
-  kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, caption = "PLACEHOLDER TODO",
+  kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, caption = "Distribution of preferred candidates by stated party affiliation (included participants only).",
       label = "party-by-preference", align = "lrrrr",
       col.names = c("Party", "N", "\\% Dem. ticket", "\\% Rep. ticket", "\\% neither / no answer")) |>
   pack_rows(index = table(fct_inorder(party_preference$wave))) |>
@@ -258,6 +258,10 @@ party_preference |>
 Tables \ref{tab:items-2020} and \ref{tab:items-2024} show the text of the items used in the two experiments. The 2020 materials were an adaptation of @vondermalsburg2020 to describe different things that Vice Presidents do. In 2024, the office of interest was President, so we re-used the @vondermalsburg2020 materials, but removed a couple items that didn't make sense in the 2024 context.   
 
 Maze items were all preceded by a Maze practice consisting of "This sentence is for practice. Here is another practice item. Now the actual task will begin." which participants read in the Maze paradigm. SPR items were preceding by "Press space in order to reveal the next word." presented in the SPR paradigm, followed by the comprehension question "Did the sentence you just read contain the word `reveal`?".
+
+In 2020, some participants were asked the event expectations in terms of the next VP and others in terms of the next President.
+
+When the reading task was the second item (after the event slider), participants were then asked "Who does the writer believe will be the next Vice President/President?"
 
 ```{r items-setup}
 # Each Maze/SPR critical trial was the context sentence followed by two
@@ -339,7 +343,7 @@ item_table(items_2024, "2024", context_2024)
 
 To code the cloze completions, we identified the first pronoun in the completion that co-referred to the target office holder. In the process, we also coded for other nouns that co-referred with a target office holder, and for low-effort and spam completions. 
 
-We first used regular expressions to automatically code for possible pronouns, names of the possible office holders (Harris), and the position (President). Co-reference was determined in a multistep process depending on the potential for ambiguity. When co-reference was likely to be unambiguous, it was coded by rule. This occurred when only one kind of pronoun was present, there was not mention of the other office (i.e. no mention of the President in 2020 when we were interested in pronouns referring to the Vice President), there was mention of at most one candidates name, and there were no other nouns that might be co-referential with "they". Other items with more possibility of ambiguity were coded by an AI agent and checked by the first author. 
+We first used regular expressions to automatically code for possible pronouns, names of the possible office holders (Harris), and the position (President). Co-reference was determined in a multistep process depending on the potential for ambiguity. When co-reference was likely to be unambiguous, it was coded by rule. This occurred when only one kind of pronoun was present, there was not mention of the other office (i.e. no mention of the President in 2020 when we were interested in pronouns referring to the Vice President), there was mention of at most one candidates name, and there were no other nouns that might be co-referential with *they*. Other items with more possibility of ambiguity were coded by an AI agent and checked by the first author. 
 
 The AI agent also coded whether completions were "nonsense", i.e. short completions that did not fit with the sentence context, numbers, and copy-pasted text from the web or from the context sentence. 
 
@@ -555,11 +559,11 @@ group_figure <- function(session_groups) {
 set.seed(2026)
 ```
 
-```{r results-by-gender, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant gender. Points are sample means, not model estimates. Error bars are boostrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
+```{r results-by-gender, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant gender. Points are sample means, not model estimates. Error bars are bootstrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
 group_figure(gender_groups)
 ```
 
-```{r results-by-party, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant political affiliation. Points are sample means, not model estimates. Error bars are boostrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
+```{r results-by-party, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant political affiliation. Points are sample means, not model estimates. Error bars are bootstrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
 group_figure(party_groups)
 ```
 
@@ -892,7 +896,7 @@ rt_expectation_terms <- c("she vs. he" = "she $-$ he", "they vs. he" = "they $-$
 
 ## Models of pronoun completions 
 
-These models were run as categorical (multinomial) models, predicting the type of the first co-referrential pronoun (out of four options -- he, she, they, and hedged) with "he" as the default category. The priors were normal(0,1) for intercept, beta, and sd, and lkj(1) for correlation of random effects. 
+These models were run as categorical (multinomial) models, predicting the type of the first co-referrential pronoun (out of four options -- *he*, *she*, *they*, and hedged) with *he* as the default category. The priors were normal(0,1) for intercept, beta, and sd, and lkj(1) for correlation of random effects. 
 
 ```{r spec-cloze, results = "asis"}
 model_specification("cloze_multinomial", "pronoun completions", "log-odds of each category vs. he", cloze_contrasts)
@@ -936,7 +940,7 @@ model_specification("spr_pronoun_2", "SPR, pronoun 2", rt_scale, pronoun_2_contr
 
 To test for potential effects of a participants expectations on their linguistic responses, we included participants expectations as a predictor. These models used the same priors as their "parent" models. P(female) was centered at 50/50 and a 10 percentage point shift was used as the unit of measure. 
 
-### Pronoun completions: she vs. he
+### Pronoun completions: *she* vs. *he*
 
 ```{r spec-expectation-she, results = "asis"}
 model_specification("cloze_she_by_expectation", "she vs. he by own expectation, pre-election",
@@ -945,7 +949,7 @@ model_specification("cloze_she_by_expectation", "she vs. he by own expectation, 
                                         columns = expectation_columns$p_female, unit = "%"))
 ```
 
-### Pronoun completions: they vs. she or he
+### Pronoun completions: *they* vs. *she* or *he*
 
 ```{r spec-expectation-they, results = "asis"}
 model_specification("cloze_they_by_uncertainty", "they vs. she or he by distance from even odds, pre-election",
@@ -1097,7 +1101,7 @@ stopifnot(!anyNA(strictest_table), nrow(strictest_table) == 2 * (1 + length(stri
 strictest_table |>
   select(term, all_of(result_columns)) |>
   kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, align = "lrrrr",
-      caption = "PLACEHOLDER TODO. Pronoun 1 models, posterior mean [95\\% CrI], differences in ms.",
+      caption = "Results for Pronoun 1 models using strictest exclusions. Posterior mean [95\\% CrI], differences in ms.",
       label = "strictest-set-results", col.names = c("", "2020", "2024", "2020", "2024")) |>
   add_header_above(c(" " = 1, "Maze" = 2, "SPR" = 2)) |>
   pack_rows(strictest_sets[["main"]], 1, 3) |>
