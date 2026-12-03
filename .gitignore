@@ -19,3 +19,4 @@ __pycache__/
 *.synctex.gz
 manuscript/**/*.log
 Rplots.pdf
+manuscript/*.toc

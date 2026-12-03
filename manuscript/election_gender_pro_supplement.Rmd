@@ -4,6 +4,10 @@ output:
   pdf_document:
     fig_caption: yes
     toc: true
+# Web addresses show as clickable blue links; cross-references to tables and
+# figures stay black.
+urlcolor: blue
+linkcolor: black
 header-includes:
   - \usepackage{float}
   # Supplementary tables and figures are numbered S1, S2, ... so that the
@@ -14,6 +18,9 @@ header-includes:
 
 ```{r ms-code, include = FALSE}
 library(here)
+# Keep the LaTeX .aux: the manuscript reads this supplement's table and figure
+# numbers from it (si() in the manuscript).
+options(tinytex.clean = FALSE)
 # Everything the manuscript defines (data, colours, panel functions, model
 # summaries) comes from running the manuscript's own code, so the figures
 # here are drawn exactly as in the manuscript. purl runs in a separate R
@@ -336,92 +343,33 @@ We first used regular expressions to automatically code for possible pronouns, n
 
 The AI agent also coded whether completions were "nonsense", i.e. short completions that did not fit with the sentence context, numbers, and copy-pasted text from the web or from the context sentence. 
 
-To check the reliability of both the reference phrase detection and the co-reference resolution, the first author blind coded a random sample of 150 completions. Agreement was \kappa = .93 for identifying the first referring expression, \kappa = 1.0 for the first co-referring pronoun, and \kappa = .61 on "nonsense" completions to be excluded. The first author then reviewed all items that had the potential for ambiguity in co-reference resolution and items that were likely to be nonsense (very short or very long completions, or all caps). 
+To check the reliability of both the reference phrase detection and the co-reference resolution, the first author blind coded a random sample of 150 completions. Agreement was $\kappa = .93$ for identifying the first referring expression, $\kappa = 1.0$ for the first co-referring pronoun, and $\kappa = .61$ on "nonsense" completions to be excluded. The first author then reviewed all items that had the potential for ambiguity in co-reference resolution and items that were likely to be nonsense (very short or very long completions, or all caps). 
 
 Overall, completions were either coded by rule (with high agreement to the first author) or coded by the first author. 
 
-## Election forecasts (TODO)
+## Election forecasts 
 
-As a supplement to the participant's slider probabilities on candidates, we also report information on the external probabilities on different candidates were at the time of the data collection. We sourced our information from 538's forecasts and the betting/prediction market with the largest trading volumne. 
+As a supplement to the participant's slider probabilities on candidates, we also report information on the external probabilities on different candidates were at the time of the data collection. We sourced our information from 538's forecasts and the betting/prediction market with the largest trading volume. 
 For 2020 pre-election, we averaged predictions across the 5 days from 30 October to 3 November. 538 data came from the archive at  <https://web.archive.org/web/20230427025522/https://projects.fivethirtyeight.com/2020-general-data/presidential_national_toplines_2020.csv>. 
-For betting markets, we used the archive of ElectionBettingOdds.com to retrieve information for Betfair  (archived at (<https://web.archive.org/web/20201030200000/https://electionbettingodds.com/>). Post election, Betfair had not resolved even though the election had been called because of the potential of legal challenges about the election outcome. We averaged results across November 7, 8, and 10. 
+For betting markets, we used the archive of ElectionBettingOdds.com to retrieve information for Betfair  (archived at <https://web.archive.org/web/20201030200000/https://electionbettingodds.com/>). Post election, Betfair had not resolved even though the election had been called because of the potential of legal challenges about the election outcome. We averaged results across November [7](https://web.archive.org/web/20201107200654/https://electionbettingodds.com/), [8](https://web.archive.org/web/20201108203544/https://electionbettingodds.com/), and [10](https://web.archive.org/web/20201110173310/https://electionbettingodds.com/). 
 
-In 2024, we sourced election forecasts from 538 (archived at  <https://web.archive.org/web/20241204195657/https://projects.fivethirtyeight.com/2024-general-data/538_2024_election_forecast_data.zip>) and prediction market data from Polymarket, the largest prediction market at the time (accessed via the Polymarket API). We used data from October 31. By the post-election data collection round, the election had been called and the Polymarket contract had been resolved. 
+In 2024, we sourced election forecasts from 538 (archived at  <https://web.archive.org/web/20241204195657/https://projects.fivethirtyeight.com/2024-general-data/538_2024_election_forecast_data.zip>) and prediction market data from Polymarket, the largest prediction market at the time (accessed via the [Polymarket API](https://clob.polymarket.com/prices-history?market=69236923620077691027083946871148646972011131466059644796654161903044970987404&startTs=1730347200&endTs=1730433600&fidelity=60)). We used data from October 31. By the post-election data collection round, the election had been called and the Polymarket contract had been [resolved](https://gamma-api.polymarket.com/events?slug=presidential-election-winner-2024). 
 
 # Supplemental results
 
-As additional visualizations, we show results split by participant demographics, including gender (Table \ref{tab:measures-by-gender}) and political affiliation (Table \ref{tab:measures-by-party}). 
+As additional visualizations, we show results split by participant demographics, including gender (Figure \ref{fig:results-by-gender}) and political affiliation (Figure \ref{fig:results-by-party}). 
 
-```{r group-measures-setup}
-# The main results by participant group: for each election, round and group,
-# the event expectation, the share of she and of they among pronoun
-# completions, and the she - he difference at pronoun 1 in Maze and SPR (SPR:
-# RT relative to the reader's own speed, as in the manuscript's figure). From
-# the manuscript's plotting data (expectations_by_ticket, cloze_codes, maze,
-# spr_region). Means with 95% bootstrap intervals over sessions; for the
-# differences, she and he sessions are resampled separately (pronoun 1 varies
-# between sessions).
-bootstrap_draws <- 2000
-bootstrap_interval <- function(statistic) {
-  draws <- replicate(bootstrap_draws, statistic(resample = TRUE))
-  tibble(estimate = statistic(resample = FALSE),
-         lower = quantile(draws, 0.025, names = FALSE), upper = quantile(draws, 0.975, names = FALSE))
-}
-resampled <- \(x, resample) if (resample) sample(x, replace = TRUE) else x
-mean_with_interval <- function(x) bootstrap_interval(\(resample) mean(resampled(x, resample)))
-difference_with_interval <- function(x, y) {
-  bootstrap_interval(\(resample) mean(resampled(x, resample)) - mean(resampled(y, resample)))
-}
-
-group_measure_levels <- c("P(female candidate wins)", "she (share of pronouns)", "they (share of pronouns)",
-                          "Maze: she - he (ms)", "SPR: she - he (ms)")
-group_measures <- function(session_groups) {
-  stopifnot(is.factor(session_groups$participants), !anyDuplicated(session_groups$session_id))
-  with_groups <- \(df) inner_join(df, session_groups, by = "session_id", relationship = "many-to-one")
-  by_cell <- \(df, measure, summarise_cell) {
-    df |>
-      with_groups() |>
-      nest(.by = c(study, round, participants)) |>
-      mutate(measure = measure, result = map(data, summarise_cell), n = map_int(data, nrow)) |>
-      select(-data) |>
-      unnest(result)
-  }
-  pronoun_rt_difference <- \(rt_column) \(cell) {
-    she <- cell[[rt_column]][cell$pro1_type == "she"]
-    he <- cell[[rt_column]][cell$pro1_type == "he"]
-    if (length(she) == 0 || length(he) == 0) return(tibble(estimate = NA_real_, lower = NA_real_, upper = NA_real_))
-    difference_with_interval(she, he)
-  }
-  bind_rows(
-    by_cell(filter(expectations_by_ticket, candidate_gender == "female"), group_measure_levels[1],
-            \(cell) mean_with_interval(cell$probability)),
-    by_cell(filter(cloze_codes, code == "she"), group_measure_levels[2], \(cell) mean_with_interval(cell$present)),
-    by_cell(filter(cloze_codes, code == "they"), group_measure_levels[3], \(cell) mean_with_interval(cell$present)),
-    by_cell(maze, group_measure_levels[4], pronoun_rt_difference("rt")),
-    by_cell(spr_region, group_measure_levels[5], pronoun_rt_difference("rel_rt"))
-  ) |>
-    mutate(measure = factor(measure, levels = group_measure_levels), round = factor(round, levels = c("pre", "post")))
-}
-
-# One column per election, one row per measure; x = round, one line per group.
-# A group with no she or no he sessions in a cell has no RT difference there,
-# so its point is missing.
-group_measures_figure <- function(measures, colours, shapes) {
-  dodge <- position_dodge(width = 0.3)
-  ggplot(measures, aes(x = round, y = estimate, colour = participants, shape = participants, group = participants)) +
-    geom_hline(data = filter(measures, str_detect(measure, "she - he")), aes(yintercept = 0),
-               colour = "grey70", linewidth = 0.3) +
-    geom_line(position = dodge, na.rm = TRUE) +
-    geom_pointrange(aes(ymin = lower, ymax = upper), position = dodge, size = 0.3, na.rm = TRUE) +
-    facet_grid(measure ~ study, scales = "free_y", switch = "y", labeller = label_wrap_gen(width = 18)) +
-    scale_x_discrete(labels = c(pre = "Pre", post = "Post")) +
-    scale_colour_manual(name = "Participants", values = colours) +
-    scale_shape_manual(name = "Participants", values = shapes) +
-    labs(x = NULL, y = NULL) +
-    theme_bw(base_size = 10) +
-    theme(strip.placement = "outside", strip.background.y = element_blank(), legend.position = "bottom",
-          panel.grid.minor = element_blank())
-}
+```{r group-figures-setup}
+# The manuscript's results, split by participant group: event expectations,
+# pronoun completions, Maze and SPR at pronoun 1, drawn with the
+# manuscript's own panel functions (plot_exp, plot_cloze, plot_maze,
+# plot_spr), so colours, axes and headers match. No model has group x round
+# terms (decided 2026-12-02 not to fit them), so the cloze, Maze and SPR panels
+# show sample means with 95% bootstrap intervals over sessions, not model
+# estimates; the expectation panels are raw means, as in the manuscript.
+# Maze and SPR are raw RTs (each session's mean, then the mean over sessions),
+# without the models' reading-speed covariate, so their level differs from the
+# manuscript's model estimates.
 
 # Participant gender: women and men only (non-binary, other, rather not say and
 # missing answers are too few to plot). Party: Democrats, Republicans and
@@ -430,25 +378,194 @@ stopifnot(all(c("Female", "Male") %in% sessions$gender),
           all(c("Democrat", "Republican", "Independent") %in% sessions$political_affiliation))
 gender_groups <- sessions |>
   filter(gender %in% c("Female", "Male")) |>
-  transmute(session_id, participants = factor(if_else(gender == "Female", "women", "men"), levels = c("women", "men")))
+  transmute(session_id, participants = factor(if_else(gender == "Female", "Women", "Men"), levels = c("Women", "Men")))
 party_groups <- sessions |>
   filter(political_affiliation %in% c("Democrat", "Republican", "Independent")) |>
-  transmute(session_id, participants = factor(political_affiliation, levels = c("Democrat", "Republican", "Independent")))
-party_colours <- c(Democrat = "#2B65A8", Republican = "#C23B30", Independent = "#8E8E8E")
+  transmute(session_id, participants = factor(political_affiliation, levels = c("Democrat", "Independent", "Republican")))
+
+# Every cell is plotted, however few sessions it has (decided 2026-12-02: the
+# post-election Republican data matter even when sparse). Smallest cells
+# (checked 2026-12-02): cloze, 2020 post-election Republicans (3 completions);
+# Maze "they", 2020 post-election Independents (3 sessions). With so few
+# sessions the bootstrap interval is too narrow to trust; with one session it
+# is just the point.
+bootstrap_draws <- 2000
+# Mean over sessions (one value per session) with a 95% bootstrap interval.
+session_mean_interval <- function(values) {
+  draws <- replicate(bootstrap_draws, mean(sample(values, replace = TRUE)))
+  tibble(Estimate = mean(values), lower = quantile(draws, 0.025, names = FALSE),
+         upper = quantile(draws, 0.975, names = FALSE), sessions = length(values))
+}
+# `per_session`: one row per session (and pronoun), with a `value` column.
+cells_by_group <- function(per_session, session_groups, cell_columns) {
+  stopifnot(!anyDuplicated(select(per_session, session_id, any_of(c("code", "pro1_type")))))
+  per_session |>
+    inner_join(session_groups, by = "session_id", relationship = "many-to-one") |>
+    nest(.by = all_of(c("study", "round", "participants", cell_columns))) |>
+    mutate(result = map(data, \(cell) session_mean_interval(cell$value))) |>
+    select(-data) |>
+    unnest(result) |>
+    mutate(round = factor(as.character(round), levels = c("pre", "post")))
+}
+
+# Each pronoun's share of the pronoun completions. Each session has one
+# completion (checked by cells_by_group's duplicate check), so the cell size
+# is the number of completions.
+cloze_group_cells <- function(session_groups) {
+  cloze_codes |>
+    transmute(study, round, session_id, code, value = present) |>
+    cells_by_group(session_groups, "code")
+}
+maze_group_cells <- function(session_groups) {
+  maze |>
+    summarize(value = mean(rt), .by = c(study, round, session_id, pro1_type)) |>
+    cells_by_group(session_groups, "pro1_type")
+}
+spr_group_cells <- function(session_groups) {
+  spr_region |>
+    transmute(study, round, session_id, pro1_type, value = rt) |>
+    cells_by_group(session_groups, "pro1_type")
+}
+
+# RT axes: the same limits in every panel of a row, so groups can be
+# compared. Maze: wide enough for every interval. SPR: wide enough for every
+# point, with a little padding; intervals may run off the panel (decided
+# 2026-12-02), since one few-session cell's interval (2020 post-election
+# "they") would otherwise squeeze every other SPR point together.
+rt_limits <- function(cells) range(c(cells$lower, cells$upper))
+point_limits <- function(cells, padding = 0.05) {
+  limits <- range(cells$Estimate)
+  limits + c(-1, 1) * padding * diff(limits)
+}
+
+# One page per grouping, both elections. Columns: each election's groups,
+# with a vertical rule between the elections; rows: the four tasks, labelled
+# on the left in the task colours of the manuscript's headers. Within a row
+# every panel has the same y axis, so groups and elections can be compared
+# across; only each election's first column shows the axis title and labels.
+task_row_header <- function(label, task) {
+  color <- task_colors[[task]]
+  fontsize <- header_fontsize - 1
+  # The box is as wide as the rotated text's line plus a margin on each side,
+  # and as tall as the panels less a small inset.
+  text_margin <- grid::unit(4, "pt")
+  inset <- grid::unit(1, "pt")
+  box <- grid::roundrectGrob(
+    width = grid::unit(fontsize * 1.2, "pt") + 2 * text_margin, height = grid::unit(1, "npc") - 2 * inset,
+    r = grid::unit(2, "pt"), gp = grid::gpar(fill = task_tint(color), col = color)
+  )
+  # In the row's panel area (panel =), so the bar spans exactly the panels'
+  # height and the rows' axis labels leave a gap between bars.
+  wrap_elements(clip = FALSE, panel = grid::grobTree(box, header_text_bold(label, rot = 90, fontsize = fontsize)))
+}
+# One point smaller than the task headers, and allowed past its cell (clip =
+# FALSE): "Independent" and "Republican" are wider than a narrow column.
+column_header <- function(label) {
+  wrap_elements(clip = FALSE, full = header_text_bold(label, fontsize = header_fontsize - 1))
+}
+year_header <- function(year) {
+  wrap_elements(full = header_text_bold(year, fontsize = study_header_fontsize))
+}
+year_rule <- function() {
+  wrap_elements(panel = grid::segmentsGrob(x0 = 0.5, x1 = 0.5, y0 = 0, y1 = 1,
+                                           gp = grid::gpar(col = "black", lwd = 1.2)))
+}
+without_y_axis <- theme(axis.title.y = element_blank(), axis.text.y = element_blank())
+without_x_labels <- theme(axis.text.x = element_blank())
+# plot_exp() labels each line with its candidate; drops that text layer.
+without_candidate_labels <- function(p) {
+  p$layers <- discard(p$layers, \(layer) inherits(layer$geom, "GeomText"))
+  p
+}
+years <- c("2020", "2024")
+task_rows <- tribble(
+  ~task,        ~label,
+  # "Expectations": "Event expectations" doesn't fit along a panel's height.
+  "event",      "Expectations",
+  "production", "Production",
+  "maze",       "Maze",
+  "spr",        "SPR"
+)
+
+group_figure <- function(session_groups) {
+  groups <- levels(session_groups$participants)
+  cloze_group <- cloze_group_cells(session_groups)
+  maze_group <- maze_group_cells(session_groups)
+  spr_group <- spr_group_cells(session_groups)
+  maze_limits <- rt_limits(maze_group)
+  spr_limits <- point_limits(spr_group)
+  expectations_group <- expectations_by_ticket |>
+    inner_join(session_groups, by = "session_id", relationship = "many-to-one")
+
+  # One column of panels (event, production, Maze, SPR) for a year and group.
+  # Labelled once, to keep the grid uncluttered (decided 2026-12-02): the
+  # candidates' names in each election's first column; "Pre"/"Post" only
+  # under the top-left panel (2020, first group, event expectations).
+  panel_column <- function(year, group, first_in_year) {
+    in_cell <- \(df) filter(df, study == year, participants == group)
+    expectations_panel <- plot_exp(in_cell(expectations_group), expectation_y_titles[[year]], year) +
+      # "Pre"/"Post" as in the other panels: too narrow for "Pre-/Post-election".
+      scale_x_discrete(labels = c(pre = "Pre", post = "Post"), expand = expansion(add = 0.2))
+    if (!first_in_year) expectations_panel <- without_candidate_labels(expectations_panel)
+    panels <- list(
+      expectations_panel,
+      plot_cloze(in_cell(cloze_group)),
+      plot_maze(in_cell(maze_group)) + coord_cartesian(ylim = maze_limits),
+      plot_spr(in_cell(spr_group)) + coord_cartesian(ylim = spr_limits)
+    )
+    top_left <- year == years[[1]] & first_in_year
+    show_x_labels <- c(top_left, FALSE, FALSE, FALSE)
+    map2(panels, show_x_labels, \(p, show_x) {
+      p + panel_theme + (if (!first_in_year) without_y_axis) + (if (!show_x) without_x_labels)
+    })
+  }
+
+  # Grid: column 1 task labels; then 2020's groups, a gap column holding the
+  # rule, 2024's groups. Row 1 years, row 2 groups, rows 3-6 the tasks.
+  n_groups <- length(groups)
+  first_column <- c("2020" = 2, "2024" = 3 + n_groups)
+  rule_column <- 2 + n_groups
+  task_row <- 2 + seq_len(nrow(task_rows))
+  last_row <- max(task_row)
+  layout <- tibble(year = rep(years, each = n_groups), group = rep(groups, times = 2)) |>
+    mutate(column = first_column[year] + rep(seq_len(n_groups) - 1, times = 2),
+           first_in_year = column == first_column[year])
+
+  plots <- c(
+    map(years, year_header),
+    map(layout$group, column_header),
+    map2(task_rows$label, task_rows$task, task_row_header),
+    list_flatten(pmap(select(layout, year, group, first_in_year), panel_column)),
+    list(year_rule())
+  )
+  areas <- c(
+    do.call(c, map(years, \(y) area(1, first_column[[y]], 1, first_column[[y]] + n_groups - 1))),
+    do.call(c, map(layout$column, \(col) area(2, col))),
+    do.call(c, map(task_row, \(row) area(row, 1))),
+    do.call(c, map(layout$column, \(col) do.call(c, map(task_row, \(row) area(row, col))))),
+    area(1, rule_column, last_row, rule_column)
+  )
+  stopifnot(length(plots) == length(areas))
+  wrap_plots(plots, design = areas) +
+    plot_layout(heights = c(0.1, 0.08, rep(1, nrow(task_rows))),
+                widths = c(0.3, rep(1, n_groups), 0.08, rep(1, n_groups)),
+                guides = "collect") +
+    plot_annotation(theme = theme(legend.position = "bottom", legend.box = "vertical"))
+}
 set.seed(2026)
-gender_measures <- group_measures(gender_groups)
-party_measures <- group_measures(party_groups)
 ```
 
-```{r measures-by-gender, fig.width=6, fig.height=7.5, out.width="90%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
-group_measures_figure(gender_measures, colours = c(women = "black", men = "grey55"), shapes = c(women = 19, men = 15))
+```{r results-by-gender, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant gender. Points are sample means, not model estimates. Error bars are boostrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
+group_figure(gender_groups)
 ```
 
-```{r measures-by-party, fig.width=6, fig.height=7.5, out.width="90%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
-group_measures_figure(party_measures, colours = party_colours, shapes = c(Democrat = 19, Republican = 15, Independent = 17))
+```{r results-by-party, fig.width=6.5, fig.height=6.5, out.width="100%", fig.align="center", fig.cap="Results split by participant political affiliation. Points are sample means, not model estimates. Error bars are boostrapped 95% CIs. Some CIs are very large due to data sparsity, and some CIs run off the margins of the graph."}
+group_figure(party_groups)
 ```
 
 ## Every cloze completion
+
+In addition to the pronoun cloze completions that we analysed, we also coded other completions. Repeats of the office title (the president) or the name of a candidate were fairly common, as were completions with no coreferring NP at all (Table \ref{tab:cloze-response-rates}). The distribution of completions by party affiliation is shown in Figure \ref{fig:cloze-referring-by-party}. For each party affiliation, there is a shift toward using more NPs (names or pronouns) that match the office holder elect after the election. 
 
 ```{r cloze-responses-setup}
 # Every completion of the main cloze sessions plus those excluded only for a
@@ -486,14 +603,14 @@ bind_rows(
 ) |>
   select(wave, response_type, percent) |>
   pivot_wider(names_from = wave, values_from = percent) |>
-  kbl(format = "latex", booktabs = TRUE, linesep = "", caption = "PLACEHOLDER TODO", label = "cloze-response-rates",
+  kbl(format = "latex", booktabs = TRUE, linesep = "", caption = "Type of first co-reference in the production sentence completion, if any. ", label = "cloze-response-rates",
       align = "lrrrr", col.names = c("", "Pre", "Post", "Pre", "Post")) |>
   add_header_above(c(" " = 1, "2020 (%)" = 2, "2024 (%)" = 2)) |>
   row_spec(1, hline_after = TRUE) |>
   kable_styling(latex_options = "HOLD_position", font_size = 9)
 ```
 
-```{r cloze-referring-by-party, fig.width=6.5, fig.height=5, out.width="100%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+```{r cloze-referring-by-party, fig.width=6.5, fig.height=5, out.width="100%", fig.align="center", fig.cap="Distribution of cloze completions contained a reference to the office holder. Bars are raw proportions of completions, not model estimates."}
 # Completions that refer to the office-holder (the first seven types): one
 # bar per party and round, split into the types. Rows: elections; columns:
 # parties; pre and post side by side. The stack runs feminine (bottom),
@@ -543,13 +660,19 @@ ggplot(referring_by_party, aes(x = round, y = share, fill = response_type)) +
         strip.text.y = element_text(angle = 0, face = "bold"), strip.text.x = element_text(face = "bold"))
 ```
 
-```{r spr-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="PLACEHOLDER TODO"}
+## SPR effects on second pronoun
+
+While SPR effects are noisier than Maze effects, Figure \ref{fig:spr-pronouns-1-2} shows the effects of (mis)matching pronouns in SPR, analogously to main text Figure 3 for Maze. 
+
+```{r spr-pronouns-1-2, fig.width=6.5, fig.height=2.9, out.width="100%", fig.align="center", fig.cap="Reaction times averaging across the pronoun and following 3 words for SPR. Points are model-derived estimates with 95% credible intervals. The pronoun \\emph{they} occurred only in matching pairs (\\emph{they}-\\emph{they}), so it is not modelled at pronoun 2 and has no line in the pronoun 2 panels."}
 # The SPR version of the manuscript's Maze pronoun 1 vs. pronoun 2 figure,
 # from the SPR models' cell estimates (all within 400-700 ms).
 pronouns_1_2_figure(plot_spr, spr_cells, spr_pronoun_2_cells, "RT (ms)", y_limits = c(400, 700))
 ```
 
-# Model specifications
+# Model specifications and results
+
+All models were run in brms, using regularizing priors. 
 
 ```{r model-spec-setup}
 # Each model's formula, priors, data size and fixed effects, from the files
@@ -769,33 +892,21 @@ rt_expectation_terms <- c("she vs. he" = "she $-$ he", "they vs. he" = "they $-$
 
 ## Models of pronoun completions 
 
-These models were run as categorical (multinomial) models, predicting the type of the first co-referrential pronoun (out of he/ she/ they/ hedged) as a function of round (pre or post) 
-"he" was the default category. 
-
-Intercept, b and sd both used normal(0, 1), cor was lkj(1). 
+These models were run as categorical (multinomial) models, predicting the type of the first co-referrential pronoun (out of four options -- he, she, they, and hedged) with "he" as the default category. The priors were normal(0,1) for intercept, beta, and sd, and lkj(1) for correlation of random effects. 
 
 ```{r spec-cloze, results = "asis"}
 model_specification("cloze_multinomial", "pronoun completions", "log-odds of each category vs. he", cloze_contrasts)
 ```
 
-PLACEHOLDER TODO (Claude draft, edit). Where an interval includes no change, its bounds are the largest changes the data are compatible with. For *they* in 2020, the post-election change in the odds of *they* vs. *he* was `r estimate_text("cloze_multinomial", "2020", "they vs. he")` (an odds ratio), so the cloze data can't rule out anything from a drop of more than half to a near-quadrupling. For comparison, the odds of *she* vs. *he* changed by `r estimate_text("cloze_multinomial", "2020", "she vs. he")`.
+## Models of RT (Maze)
 
-## Models of RT (maze)
-
-Maze generally has strong localization and graphical analysis suggested that effects for different pronouns were found on the critical pronoun. While similar results hold using the raw RTs (see i.e. Fig whatever and suppplemental model foobar), we used the words leading up to the first pronoun to calculate a per-person average reading speed (mean log RT of correct selections). and used this as a predictor (speed_c). 
-lognormal distribution (meaning predictors are all on the logRT scale) intercept as normal(7, .5) to match the distribution of overall RTs. b of normal (0, .5), except for speed_c (person-level baseline speed) which had a prior of normal(1,.5) because our best guess for the reading time of a new word is that it would be read at the same speed as the preceding words. 
-
-sd and sigma both used normal(0, .5)
-1st pronoun models use lkj(1)
-Including person-level RT absorbs the variance of different people reading at different speeds. 
+Maze generally has strong localization and graphical analysis suggested that effects for different pronouns were found on the critical pronoun. While similar results hold using the raw RTs (see Tables \ref{tab:maze_pronoun_1_no_speed-fixed-effects} and \ref{tab:maze_pronoun_1_no_speed-contrasts}), we used the words leading up to the first pronoun to calculate a per-person average reading speed (mean log RT of correct selections). and used this as a predictor (speed_c). We modeled Maze RT with a lognormal distribution (meaning predictors are all on the log RT scale). For priors, the intercept as normal(7, .5) to match the distribution of overall RTs, betas were normal (0, .5), except for speed_c, the  person-level baseline speed, which had a prior of normal(1,.5). This different prior for speed_c was because our a priori best guess for the reading time of a new word is that it would be read at the same speed as the preceding words (i.e. slope of 1 between new word and old word). Both sd and sigma had priors of normal(0, .5) and the first pronoun model had a random effects correlation prior of lkj(1). 
 
 ### Maze, pronoun 1
 
 ```{r spec-maze-1, results = "asis"}
 model_specification("maze_pronoun_1", "Maze, pronoun 1", rt_scale, pronoun_1_contrasts)
 ```
-
-PLACEHOLDER TODO (Claude draft, edit). In 2020, the they $-$ he difference changed by `r estimate_text("maze_pronoun_1", "2020", "they vs. he")` after the election. Changes larger than the interval bounds are unlikely, but they include changes of up to two-thirds of the she $-$ he change (`r estimate_text("maze_pronoun_1", "2020", "she vs. he")`), so the 2020 Maze data don't show that *they* was unaffected. In 2024, the they $-$ he change was `r estimate_text("maze_pronoun_1", "2024", "they vs. he")`, against `r estimate_text("maze_pronoun_1", "2024", "she vs. he")` for she $-$ he.
 
 ### Maze, pronoun 2
 
@@ -805,17 +916,15 @@ model_specification("maze_pronoun_2", "Maze, pronoun 2", rt_scale, pronoun_2_con
 
 ## Models of RT (SPR)
 
-Self-paced reading is prone to noisy measurement and spillover effects (CITE). While we conducted SPR along with Maze, in part of consistency with the prior work using SPR (CITE), we note that the SPR data is noisier and thus the results presented depend somewhat more on the analytic options. In particular, the sizes of difference in conditions are small compared to the background variation in person-to-person reading speed. Thus, to absorb the person-to-person variation, we use the mean log RT on the words prior to the first pronoun as a baseline reading speed. Additionally, because SPR has spillover, we predict the mean RT over the pronoun and the 3 following words. 
+Self-paced reading is prone to noisy measurement and spillover effects. While we conducted SPR along with Maze, in part of consistency with the prior work using SPR, we note that the SPR data is noisier and thus the results presented depend somewhat more on the analytic options. In particular, the sizes of difference in conditions are small compared to the background variation in person-to-person reading speed. Thus, to absorb the person-to-person variation, we use the mean log RT on the words prior to the first pronoun as a baseline reading speed. Additionally, because SPR has spillover, we predict the mean RT over the pronoun and the 3 following words. 
 
-Priors were the same as for maze, except for the intercept term which was normal(6.2, .5) to match the overall faster RT distribution. 
+The model again used a lognormal distribution. Priors were the same as for Maze, except for the intercept term which was normal(6.2, .5) to match the overall faster RT distribution in SPR.
 
 ### SPR, pronoun 1
 
 ```{r spec-spr-1, results = "asis"}
 model_specification("spr_pronoun_1", "SPR, pronoun 1", rt_scale, pronoun_1_contrasts)
 ```
-
-PLACEHOLDER TODO (Claude draft, edit). In 2024, the SPR she $-$ he difference changed by `r estimate_text("spr_pronoun_1", "2024", "she vs. he")` after the election, so a change larger than about `r round(max(abs(unlist(filter(models$spr_pronoun_1_2024_main$round_estimates_ms, term == "she vs. he", round == "post - pre")[c("lower", "upper")]))))` ms in either direction is unlikely; the 2020 change was `r estimate_text("spr_pronoun_1", "2020", "she vs. he")`, and the 2024 Maze change `r estimate_text("maze_pronoun_1", "2024", "she vs. he")`. The they $-$ he changes were `r estimate_text("spr_pronoun_1", "2020", "they vs. he")` (2020) and `r estimate_text("spr_pronoun_1", "2024", "they vs. he")` (2024).
 
 ### SPR, pronoun 2
 
@@ -825,7 +934,7 @@ model_specification("spr_pronoun_2", "SPR, pronoun 2", rt_scale, pronoun_2_contr
 
 ## Pre-election data by the participant's own expectation
 
-PLACEHOLDER TODO (what these models are; how to read them: one unit of own P(female) is 10 percentage points of the participant's own probability that the female candidate wins)
+To test for potential effects of a participants expectations on their linguistic responses, we included participants expectations as a predictor. These models used the same priors as their "parent" models. P(female) was centered at 50/50 and a 10 percentage point shift was used as the unit of measure. 
 
 ### Pronoun completions: she vs. he
 
@@ -863,11 +972,9 @@ model_specification("spr_pronoun_1_by_expectation", "SPR, pronoun 1 by own expec
                                         unit = "ms"))
 ```
 
-# Model results
-
 # Robustness model results
 
-<!-- Code and tables added 2026-11-19 from the adversarial-review to-do; captions and prose TODO (Veronica). -->
+In addition to the main models reported above, we ran a set of supplementary models to address potential weaknesses and confounds. 
 
 ```{r robustness-spec-setup}
 # The same specification tables as above, for the robustness models. Both
@@ -882,6 +989,8 @@ iwalk(specifications[robustness_models], \(by_year, model) {
 
 ## Pronoun completions adjusted for party
 
+One possible issue is that the party composition of our participant pool was variable across different waves of data collection, and we observed differences in pronoun completions that correlated with party affiliation. Due to low rates of pronoun completions in some conditions (especially the post-election 2020 wave), adding these additional covariates creates very large uncertainties around changes in pronoun use. 
+
 ```{r spec-cloze-party, results = "asis"}
 model_specification("cloze_multinomial_party", "pronoun completions, adjusted for party", "log-odds of each category vs. he",
                     cloze_contrasts)
@@ -889,7 +998,11 @@ model_specification("cloze_multinomial_party", "pronoun completions, adjusted fo
 
 ## Reading times without the reading-speed covariate
 
+Adding a reading speed covariate was a post hoc inclusion, intended to reduce the level of noise in the SPR data, although we also applied it to Maze. While we believe that individual-level variation in reading time is well-established, we also report models without this covariate. 
+
 ### Maze, pronoun 1
+
+Results for Maze are relatively similar with or without the covariate. 
 
 ```{r spec-no-speed-maze, results = "asis"}
 model_specification("maze_pronoun_1_no_speed", "Maze, pronoun 1, no reading-speed covariate", rt_scale,
@@ -898,6 +1011,8 @@ model_specification("maze_pronoun_1_no_speed", "Maze, pronoun 1, no reading-spee
 
 ### SPR, pronoun 1
 
+Results for SPR depend on the covariate in that without the covariate, there is much more uncertainty in the estimates. 
+
 ```{r spec-no-speed-spr, results = "asis"}
 model_specification("spr_pronoun_1_no_speed", "SPR, pronoun 1, no reading-speed covariate", rt_scale,
                     pronoun_1_contrasts)
@@ -905,7 +1020,7 @@ model_specification("spr_pronoun_1_no_speed", "SPR, pronoun 1, no reading-speed 
 
 ## Stricter exclusions
 
-PLACEHOLDER TODO (why one stricter set: the main exclusions' thresholds were compromises; a set that adds back likely bots isn't a defensible alternative)
+Another question is whether the results depend on the set of exclusions we settled on. Exclusions were chosen post-hoc because of a lot of low-quality data in 2020, but were a compromise between trying to exclude bad-faith or low-effort responses and include moderately attentive participants. We also had participants do both the event expectation and another task; doing the event expectation first could bias participants.  As a check, we consider what would have happened with stricter exclusions based on attentiveness and only analysing participants who did the task before the event expectation. As cloze data was already sparse, we do this strict exclusion only on the Maze and SPR results. 
 
 ```{r strictest-set-steps, results = "asis"}
 # Maze and SPR sessions the strictest set removes from the main (analysed)
@@ -937,7 +1052,7 @@ stopifnot(!anyNA(step_rows))
 step_rows |>
   mutate(label = c(main = "Analysed (main exclusions)", strictest_criteria, kept = "Strictest set")[as.character(step)]) |>
   select(label, all_of(str_c("2020 ", step_columns)), all_of(str_c("2024 ", step_columns))) |>
-  kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrrrr", caption = "PLACEHOLDER TODO",
+  kbl(format = "latex", booktabs = TRUE, linesep = "", align = "lrrrrrrrr", caption = "Additional exclusions for the strictest set of exclusions used as a robustness check",
       label = "strictest-set-steps", col.names = c("", rep(c("Pre", "Post"), 4))) |>
   add_header_above(c(" " = 1, "Maze" = 2, "SPR" = 2, "Maze" = 2, "SPR" = 2)) |>
   add_header_above(c(" " = 1, "2020" = 4, "2024" = 4)) |>
@@ -946,32 +1061,46 @@ step_rows |>
   kable_styling(latex_options = "HOLD_position", font_size = 9)
 ```
 
-PLACEHOLDER TODO (results on the strictest set; these estimates are lmer placeholders for brms refits)
 
 ```{r strictest-set-results, results = "asis"}
-# The pronoun-1 models' pronoun x round interactions on the strictest set, as
-# lmer approximations (by-item intercepts only; analysis/models/robustness_lmer.R).
-# Log RT, estimate [95% Wald interval]; a dagger marks a singular fit (item
-# variance estimated at 0).
-robustness_lmer <- read_rds(here("analysis", "models", "robustness", "robustness_lmer.rds")) |>
-  filter(set == "high_attention_task_first")
+# The pronoun-1 models refit with brms (same spec and priors) on the strictest
+# set (high_attention_task_first), next to the main-set fits: the pre-to-post
+# change in the she - he and they - he differences, in ms. Convergence of the
+# strictest-set fits checked 2026-12-03: max R-hat <= 1.005, 0 divergences,
+# bulk ESS ratio >= 0.25.
+strictest_sets <- c("main" = "Main exclusions", "high_attention_task_first" = "Strictest set")
+strictest_contrasts <- c("she vs. he" = "she $-$ he, post $-$ pre", "they vs. he" = "they $-$ he, post $-$ pre")
 result_columns <- c("maze 2020", "maze 2024", "spr 2020", "spr 2024")
-strictest_results <- robustness_lmer |>
-  mutate(column = str_c(task, " ", study),
-         cell = str_c(sprintf("%.2f [%.2f, %.2f]", Estimate, lower, upper), if_else(singular, "$^\\dagger$", "")))
-stopifnot(setequal(strictest_results$column, result_columns), nrow(strictest_results) == 2 * length(result_columns))
-bind_rows(
-  distinct(strictest_results, column, rows) |> transmute(term = "Datapoints", column, cell = as.character(rows)),
-  select(strictest_results, term, column, cell)
-) |>
-  mutate(term = c("Datapoints" = "Datapoints", "she vs. he x round" = "she vs. he $\\times$ round",
-                  "they vs. he x round" = "they vs. he $\\times$ round")[term]) |>
+strictest_fits <- expand_grid(set = names(strictest_sets), task = c("maze", "spr"), year = spec_years) |>
+  mutate(model = str_c(task, "_pronoun_1_", year, "_", set), column = str_c(task, " ", year))
+missing_fits <- setdiff(strictest_fits$model, names(models))
+if (length(missing_fits) > 0) stop("No model summary for ", str_flatten_comma(missing_fits))
+# data_size.rds isn't part of read_model_summary(), so it's read directly.
+strictest_sizes <- strictest_fits |>
+  mutate(cell = map_chr(model, \(m) {
+    as.character(read_rds(here("analysis", "models", "summary", m, "data_size.rds"))$observations)
+  }), term = "Datapoints")
+strictest_estimates <- strictest_fits |>
+  mutate(estimates = map(model, \(m) {
+    filter(models[[m]]$round_estimates_ms, term %in% names(strictest_contrasts), round == "post - pre")
+  })) |>
+  unnest(estimates) |>
+  mutate(term = strictest_contrasts[term], cell = sprintf("%.0f [%.0f, %.0f]", Estimate, lower, upper))
+stopifnot(nrow(strictest_estimates) == nrow(strictest_fits) * length(strictest_contrasts))
+strictest_table <- bind_rows(strictest_sizes, strictest_estimates) |>
+  select(set, term, column, cell) |>
   pivot_wider(names_from = column, values_from = cell) |>
+  mutate(set = factor(set, levels = names(strictest_sets)),
+         term = factor(term, levels = c("Datapoints", strictest_contrasts))) |>
+  arrange(set, term)
+stopifnot(!anyNA(strictest_table), nrow(strictest_table) == 2 * (1 + length(strictest_contrasts)))
+strictest_table |>
   select(term, all_of(result_columns)) |>
   kbl(format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, align = "lrrrr",
-      caption = "PLACEHOLDER TODO (lmer approximations, log RT; $^\\dagger$ singular fit)", label = "strictest-set-results",
-      col.names = c("", "2020", "2024", "2020", "2024")) |>
+      caption = "PLACEHOLDER TODO. Pronoun 1 models, posterior mean [95\\% CrI], differences in ms.",
+      label = "strictest-set-results", col.names = c("", "2020", "2024", "2020", "2024")) |>
   add_header_above(c(" " = 1, "Maze" = 2, "SPR" = 2)) |>
-  row_spec(1, hline_after = TRUE) |>
+  pack_rows(strictest_sets[["main"]], 1, 3) |>
+  pack_rows(strictest_sets[["high_attention_task_first"]], 4, 6) |>
   kable_styling(latex_options = "HOLD_position", font_size = 9)
 ```

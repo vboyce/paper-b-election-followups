@@ -444,7 +444,7 @@ round's collection window and the bar the range. In 2020 the
 vice-presidency question has the same answer as the presidency question
 (Harris is vice president exactly when Biden wins), so the same reference
 values apply to both. After the election there are no forecasts; the
-markets still gave Trump 6–12% after the 2020 race was called, while the
+Betfair still gave Trump 4–9% after the 2020 race was called, while the
 2024 market had already resolved for Trump before the post wave.
 
 ```{r expectations, fig.height = 3.5, fig.width = 9}
